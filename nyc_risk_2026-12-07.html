@@ -266,6 +266,20 @@ td .chip, th .chip { margin-left: 8px; padding: 1px 10px 1px 8px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Full screen map and touch sizes */
+.map-full, .map-full body { overflow: hidden; }
+.map-full .plate { overflow: visible; }
+.map-full .plate-map { isolation: auto; }
+.map-full .plate-map .folium-map { position: fixed; inset: 0; z-index: 2000; width: auto; height: auto; }
+.leaflet-bar a.map-full-button { display: flex; align-items: center; justify-content: center; }
+.map-full-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.map-note { position: absolute; left: 50%; top: 50%; z-index: 1000; transform: translate(-50%, -50%); margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); color: var(--ink); white-space: nowrap; pointer-events: none; }
+@media (pointer: coarse) {
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+  .leaflet-touch .leaflet-control-layers-toggle { width: 48px; height: 48px; }
+  .map-full-button svg { width: 22px; height: 22px; }
+}
 </style>
 </head>
 <body>
@@ -1040,6 +1054,111 @@ L 101 51.724609
   frame.addEventListener("mouseleave", function () { map.scrollWheelZoom.disable(); });
   // On a touch screen one finger scrolls the page, and two fingers move and zoom the map.
   if (window.matchMedia("(pointer: coarse)").matches) { map.dragging.disable(); }
+  // Full screen: the map fills the screen, and there one finger moves it. Leaving puts the page back as it was.
+  var root = document.documentElement;
+  var coarse = window.matchMedia("(pointer: coarse)").matches;
+  var full = false;
+  var wasNative = false;
+  var fullButton = null;
+  var openIcon = "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15";
+  var shutIcon = "M9 4V9H4M20 9H15V4M15 20V15H20M4 15H9V20";
+  // A sideways one-finger drag cannot scroll the page or move the map, so the map says what does.
+  var note = L.DomUtil.create("p", "map-note", frame);
+  var noteTimer = 0;
+  var from = null;
+  note.textContent = "Two fingers move the map.";
+  note.hidden = true;
+  function hideNote() {
+    clearTimeout(noteTimer);
+    note.hidden = true;
+  }
+  frame.addEventListener("touchstart", function (event) {
+    if (event.touches.length === 1) {
+      from = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    } else {
+      from = null;
+      hideNote();
+    }
+  }, { passive: true });
+  frame.addEventListener("touchmove", function (event) {
+    if (!from || full || !coarse || event.touches.length !== 1) { return; }
+    var across = Math.abs(event.touches[0].clientX - from.x);
+    var along = Math.abs(event.touches[0].clientY - from.y);
+    if (across > 12 && across > along) {
+      from = null;
+      note.hidden = false;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(hideNote, 2200);
+    }
+  }, { passive: true });
+  function fullElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function setFull(on) {
+    if (full === on) { return; }
+    full = on;
+    root.classList.toggle("map-full", on);
+    var label = on ? "Exit full screen" : "Full screen";
+    fullButton.title = label;
+    fullButton.setAttribute("aria-label", label);
+    fullButton.setAttribute("aria-pressed", String(on));
+    fullButton.querySelector("path").setAttribute("d", on ? shutIcon : openIcon);
+    if (on) {
+      map.dragging.enable();
+      map.scrollWheelZoom.enable();
+    } else {
+      if (coarse) { map.dragging.disable(); }
+      map.scrollWheelZoom.disable();
+    }
+    hideNote();
+    map.invalidateSize({ animate: false });
+  }
+  function toggleFull() {
+    var on = !full;
+    setFull(on);
+    // The browser's own full screen where it exists. An iPhone has none, and the page-wide map is what it gets.
+    try {
+      var call = on
+        ? (fullElement() ? null : root.requestFullscreen || root.webkitRequestFullscreen)
+        : (fullElement() ? document.exitFullscreen || document.webkitExitFullscreen : null);
+      var answer = call ? call.call(on ? root : document) : null;
+      if (answer && answer.catch) { answer.catch(function () {}); }
+    } catch (error) { /* the page-wide map still stands */ }
+  }
+  function fullChanged() {
+    if (fullElement()) {
+      wasNative = true;
+    } else if (wasNative) {
+      wasNative = false;
+      setFull(false);
+    }
+  }
+  document.addEventListener("fullscreenchange", fullChanged);
+  document.addEventListener("webkitfullscreenchange", fullChanged);
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && full && !fullElement()) { setFull(false); }
+  });
+  var FullControl = L.Control.extend({
+    options: { position: "topleft" },
+    onAdd: function () {
+      var bar = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+      var button = L.DomUtil.create("a", "map-full-button", bar);
+      button.href = "#";
+      button.title = "Full screen";
+      button.setAttribute("role", "button");
+      button.setAttribute("aria-label", "Full screen");
+      button.setAttribute("aria-pressed", "false");
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + openIcon + '"/></svg>';
+      L.DomEvent.disableClickPropagation(bar);
+      L.DomEvent.on(button, "click", function (event) {
+        L.DomEvent.preventDefault(event);
+        toggleFull();
+      });
+      fullButton = button;
+      return bar;
+    }
+  });
+  map.addControl(new FullControl());
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   lines.getLayers().forEach(function (line) {
     byRank[line.feature.properties.rank] = line;
