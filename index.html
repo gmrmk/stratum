@@ -51,6 +51,10 @@ section{padding:56px 0;border-top:1px solid var(--line)}
 /* map centrepiece */
 .mapcard{background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .mapcard iframe{display:block;width:100%;height:min(78vh,760px);min-height:440px;border:0;background:#05070a}
+/* the embedded map asks for the whole screen on phones that have no full screen of their own */
+.mapfull,.mapfull body{overflow:hidden}
+.mapfull .mapcard{overflow:visible}
+.mapfull .mapcard iframe{position:fixed;inset:0;z-index:1000;width:100%;height:100%;min-height:0}
 .mapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--asphalt-2);border-top:1px solid var(--line)}
 .mapbar p{margin:0;color:var(--muted);font-size:.9rem;max-width:62ch}
 .note{background:#231d0a;border:1px solid #6b5a12;border-left:6px solid var(--sticker);color:#fff3c4;padding:14px 16px;border-radius:8px;margin:18px 0 0}
@@ -91,7 +95,7 @@ section{padding:56px 0;border-top:1px solid var(--line)}
 .receipt{max-width:560px;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.95rem;border-bottom:3px dashed #8a8473}
 .receipt p{border-bottom:1px dashed #b9b29c;padding-bottom:.8em}
 .receipt p:last-child{border-bottom:0;margin-bottom:0}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;align-items:start}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:28px;align-items:start}
 .picks{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .picks li{background:var(--asphalt-2);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
 .picks b{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;color:var(--sticker)}
@@ -343,5 +347,20 @@ footer .gag{color:var(--cream);margin-top:1.4em}
     <p class="gag"><a href="https://gmrmk.github.io/jonah-butterbaugh/">Give me a job! I need things to do!</a></p>
   </div>
 </footer>
+<script>
+// The embedded 3D map sends a message when its full screen button is pressed. This page then lets it fill the screen.
+(function () {
+  var frame = document.querySelector(".mapcard iframe");
+  if (!frame) { return; }
+  window.addEventListener("message", function (event) {
+    if (event.source !== frame.contentWindow || event.origin !== window.location.origin) { return; }
+    var data = event.data;
+    if (!data || data.stratum !== "full") { return; }
+    document.documentElement.classList.toggle("mapfull", data.on === true);
+  });
+  // A map that loads again starts out of full screen.
+  frame.addEventListener("load", function () { document.documentElement.classList.remove("mapfull"); });
+}());
+</script>
 </body>
 </html>
