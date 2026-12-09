@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stratum: where will the next pothole be?</title>
+<meta name="description" content="Stratum ranks all 65,615 street segments of New York City by the chance that a pothole there is reported in the next 90 days, then fixed. 3D map by borough, ranked street report and a technical deep dive.">
+<style>
+:root{
+  --asphalt:#0d0f13; --asphalt-2:#161a21; --line:#2b313c;
+  --cream:#f4ecd8; --ink:#14161a; --muted:#aab2bf;
+  --awning:#17643f; --awning-2:#1f7a4d; --neon:#ff5c7a; --sticker:#ffd23f; --link:#8fd3ff;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--asphalt);color:var(--cream);
+  font:17px/1.6 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--link)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--sticker);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:0;background:var(--sticker);color:var(--ink);padding:.6rem 1rem;z-index:10}
+.skip:focus{left:0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+p{margin:0 0 1em}
+h1,h2,h3{line-height:1.15;margin:0 0 .5em}
+h2{font-size:clamp(1.5rem,3.2vw,2.1rem)}
+section{padding:56px 0;border-top:1px solid var(--line)}
+.kicker{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--sticker);margin:0 0 .6rem;font-weight:700}
+
+/* awning */
+.awning{background:repeating-linear-gradient(90deg,var(--awning) 0 56px,var(--awning-2) 56px 112px);
+  border-bottom:6px solid #0b3a24;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.awning .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.12em;color:#fff;font-size:1.15rem}
+.brand small{display:block;font-weight:600;letter-spacing:.16em;font-size:.68rem;color:#e6f5ec}
+.nav{display:flex;gap:18px;flex-wrap:wrap}
+.nav a{color:#fff;text-decoration:none;font-weight:700;font-size:.95rem;border-bottom:2px solid transparent}
+.nav a:hover{border-bottom-color:#fff}
+
+/* hero */
+.hero{padding:56px 0 36px;border-top:0}
+.hero h1{font-size:clamp(2.2rem,6vw,4.2rem);letter-spacing:-.02em;max-width:14ch}
+.hero .lede{font-size:1.2rem;max-width:62ch}
+.neon{display:inline-block;font-weight:800;letter-spacing:.2em;color:var(--neon);border:2px solid var(--neon);border-radius:10px;
+  padding:.15em .7em;text-shadow:0 0 12px rgba(255,92,122,.75);box-shadow:0 0 18px rgba(255,92,122,.35), inset 0 0 12px rgba(255,92,122,.25);margin-bottom:18px;font-size:.95rem}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.btn{display:inline-block;background:var(--sticker);color:var(--ink);font-weight:800;text-decoration:none;padding:.8rem 1.1rem;border-radius:8px;
+  border:2px solid #111;box-shadow:3px 3px 0 #000}
+.btn.alt{background:transparent;color:var(--cream);border-color:var(--cream);box-shadow:none}
+.btn:hover{transform:translateY(-1px)}
+
+/* map centrepiece */
+.mapcard{background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.mapcard iframe{display:block;width:100%;height:min(78vh,760px);min-height:440px;border:0;background:#05070a}
+.mapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--asphalt-2);border-top:1px solid var(--line)}
+.mapbar p{margin:0;color:var(--muted);font-size:.9rem;max-width:62ch}
+.note{background:#231d0a;border:1px solid #6b5a12;border-left:6px solid var(--sticker);color:#fff3c4;padding:14px 16px;border-radius:8px;margin:18px 0 0}
+.note strong{color:#fff}
+
+/* borough blades */
+.blades{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:22px}
+.blade{border-radius:10px;padding:16px 18px;border:3px solid currentColor;position:relative}
+.blade h3{font-size:1.35rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.5rem}
+.blade dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:.98rem}
+.blade dt{opacity:.92}
+.blade dd{margin:0;font-weight:800;text-align:right}
+.blade .top{margin:.7rem 0 0;font-size:.98rem}
+.blade .small{font-size:.86rem;margin:.5rem 0 0}
+.blade a{color:inherit;font-weight:800}
+.b-man{background:#ffd23f;color:#111}
+.b-bk{background:#0b0b0b;color:#fff}
+.b-qn{background:#fff;color:#0a3f8f}
+.b-bx{background:#0a3f8f;color:#fff}
+.b-si{background:#0b0b0b;color:#ffd23f}
+
+/* menu board */
+.board{background:#0a0a0a;border:10px solid #2a2a2a;border-radius:8px;padding:18px;overflow-x:auto;
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 2px,transparent 2px 14px)}
+.board table{border-collapse:collapse;width:100%;min-width:560px;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;letter-spacing:.06em;color:#fff}
+.board th,.board td{padding:.55rem .6rem;text-align:right;border-bottom:1px dashed #333;font-size:.95rem}
+.board th:first-child,.board td:first-child{text-align:left}
+.board thead th{color:var(--sticker);font-size:.85rem}
+.board td.win{color:#7dffb0;font-weight:800}
+.cap{color:var(--muted);font-size:.9rem;margin:.7rem 0 1.2rem}
+
+/* paper bits */
+.paper{background:var(--cream);color:var(--ink);border-radius:4px;padding:22px 24px;box-shadow:0 12px 30px rgba(0,0,0,.45);position:relative}
+.paper a{color:#0a3f8f}
+.paper.taped::before,.paper.taped::after{content:"";position:absolute;top:-12px;width:90px;height:26px;background:rgba(255,236,160,.85);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.paper.taped::before{left:18px;transform:rotate(-4deg)}
+.paper.taped::after{right:18px;transform:rotate(3deg)}
+.receipt{max-width:560px;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.95rem;border-bottom:3px dashed #8a8473}
+.receipt p{border-bottom:1px dashed #b9b29c;padding-bottom:.8em}
+.receipt p:last-child{border-bottom:0;margin-bottom:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;align-items:start}
+.picks{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.picks li{background:var(--asphalt-2);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.picks b{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;color:var(--sticker)}
+.picks .yes{color:#7dffb0;font-weight:800}
+.picks .no{color:#ff9aa9;font-weight:800}
+.picks small{display:block;color:var(--muted)}
+.bars{margin:18px 0 0;display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;font-size:.95rem}
+.bar .track{height:18px;background:#20252e;border-radius:9px;overflow:hidden}
+.bar .fill{height:100%;background:var(--muted)}
+.bar.model .fill{background:#7dffb0}
+.bar b{text-align:right}
+ul.src{padding-left:1.1rem;margin:0}
+ul.src li{margin:.25rem 0}
+.facts{border:3px solid #111;padding:12px 14px;margin-top:16px;max-width:360px;background:#fff;color:#111}
+.facts h3{font-size:1.4rem;border-bottom:8px solid #111;padding-bottom:4px;margin-bottom:6px}
+.facts p{margin:0;border-bottom:1px solid #111;padding:4px 0}
+.facts p:last-child{border-bottom:0}
+
+/* the manager */
+.manager{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:26px}
+.manager svg{width:150px;height:auto;flex:none}
+.bubble{background:var(--cream);color:var(--ink);padding:10px 14px;border-radius:12px;font-weight:700;max-width:30ch;position:relative;margin-bottom:34px}
+.bubble::after{content:"";position:absolute;left:-10px;bottom:12px;border:10px solid transparent;border-right-color:var(--cream);border-left:0}
+.tail{transform-origin:118px 78px;animation:tail 3.2s ease-in-out infinite}
+@keyframes tail{0%,100%{transform:rotate(0)}50%{transform:rotate(9deg)}}
+@media (prefers-reduced-motion:reduce){.tail{animation:none}html{scroll-behavior:auto}.btn:hover{transform:none}}
+
+footer{border-top:1px solid var(--line);padding:36px 0 60px;color:var(--muted);font-size:.9rem}
+footer p{margin:0 0 .6em}
+footer .gag{color:var(--cream);margin-top:1.4em}
+@media (max-width:560px){.bar{grid-template-columns:110px 1fr 84px}.hero{padding-top:36px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="awning">
+  <div class="wrap">
+    <div class="brand">STRATUM DELI GROCERY<small>POTHOLE FORECASTS · ALL 5 BOROUGHS</small></div>
+    <nav class="nav" aria-label="Page">
+      <a href="#map">3D map</a>
+      <a href="nyc_risk_2026-12-07.html">Ranked street report</a>
+      <a href="#menu">How it tested</a>
+      <a href="how-it-works/">How it works</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div class="neon" aria-hidden="true">OPEN</div>
+    <h1>Where will the next pothole be?</h1>
+    <p class="lede">Stratum ranks all 65,615 street segments of New York City. Each score is the chance that a pothole there is reported in the next 90 days, then fixed. I am not saying your street is doomed. I am saying it has a rank.</p>
+    <div class="btns">
+      <a class="btn" href="#map">See this winter's map</a>
+      <a class="btn alt" href="nyc_risk_2026-12-07.html">Open the ranked street report</a>
+      <a class="btn alt" href="how-it-works/">Read the technical deep dive</a>
+    </div>
+  </div>
+</section>
+
+<section id="map">
+  <div class="wrap">
+    <p class="kicker">This winter, by borough</p>
+    <h2>The 3D map: every street, ranked</h2>
+    <p>This is the forecast for December 7, 2026 to March 6, 2027. It comes from a newer version that reads more of the city's data. Queens leads on size: 4,377 flagged streets. Trust the order of the streets. On its test windows this version expected 41% too many, so do not lean on its totals.</p>
+    <div class="mapcard">
+      <iframe src="nyc_risk_2026-12-07_3d.html" title="Stratum 3D map of New York City streets by pothole risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
+      <div class="mapbar">
+        <p>Newer version, forecast for 2026-12-07 to 2027-03-06. The map is large (about 6 MB) and needs WebGL.</p>
+        <div class="btns" style="margin:0">
+          <a class="btn" href="nyc_risk_2026-12-07_3d.html">Open the full 3D map</a>
+          <a class="btn alt" href="nyc_risk_2026-12-07.html">Open the ranked street report</a>
+        </div>
+      </div>
+    </div>
+    <p class="note"><strong>Read the order, not the totals.</strong> The ranking is the part to use. The street counts below come from the same newer version and ran 41% high on its test windows.</p>
+
+    <div class="blades">
+      <article class="blade b-qn">
+        <h3>Queens</h3>
+        <dl><dt>Flagged streets (over its threshold)</dt><dd>4,377</dd><dt>Expected streets, ran high on test</dt><dd>2,785</dd><dt>Street segments</dt><dd>22,669</dd></dl>
+        <p class="top">Top of the list: <strong>Liberty Avenue</strong>, city rank 2</p>
+        <p class="small"><a href="nyc_risk_2026-12-07_3d.html#queens">Open in 3D</a></p>
+      </article>
+      <article class="blade b-bk">
+        <h3>Brooklyn</h3>
+        <dl><dt>Flagged streets (over its threshold)</dt><dd>3,153</dd><dt>Expected streets, ran high on test</dt><dd>1,964</dd><dt>Street segments</dt><dd>14,739</dd></dl>
+        <p class="top">Top of the list: <strong>Gowanus Expressway</strong>, city rank 1</p>
+        <p class="small">The Gowanus Expressway is elevated. A flat map cannot tell its repairs from the street below.</p>
+        <p class="small"><a href="nyc_risk_2026-12-07_3d.html#brooklyn">Open in 3D</a></p>
+      </article>
+      <article class="blade b-man">
+        <h3>Manhattan</h3>
+        <dl><dt>Flagged streets (over its threshold)</dt><dd>2,005</dd><dt>Expected streets, ran high on test</dt><dd>1,179</dd><dt>Street segments</dt><dd>9,278</dd></dl>
+        <p class="top">Top of the list: <strong>Broadway</strong>, city rank 42</p>
+        <p class="small"><a href="nyc_risk_2026-12-07_3d.html#manhattan">Open in 3D</a></p>
+      </article>
+      <article class="blade b-bx">
+        <h3>Bronx</h3>
+        <dl><dt>Flagged streets (over its threshold)</dt><dd>1,623</dd><dt>Expected streets, ran high on test</dt><dd>1,076</dd><dt>Street segments</dt><dd>10,406</dd></dl>
+        <p class="top">Top of the list: <strong>City Island Avenue</strong>, city rank 3</p>
+        <p class="small"><a href="nyc_risk_2026-12-07_3d.html#bronx">Open in 3D</a></p>
+      </article>
+      <article class="blade b-si">
+        <h3>Staten Island</h3>
+        <dl><dt>Flagged streets (over its threshold)</dt><dd>1,409</dd><dt>Expected streets, ran high on test</dt><dd>973</dd><dt>Street segments</dt><dd>8,523</dd></dl>
+        <p class="top">Top of the list: <strong>Ocean Terrace</strong>, city rank 5</p>
+        <p class="small"><a href="nyc_risk_2026-12-07_3d.html#staten-island">Open in 3D</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div class="paper taped">
+      <p>A pothole ripped the front end off my car. I paid real money for a reason I could not control. Since then, I have a personal vendetta. I wanted to find a real problem to solve, and the one I landed on was the one that made me shell out real money. This page is where it went. If you are reading this at City Hall, hello.</p>
+      <p style="margin:0">Potholes are a nuisance, and I am being polite. They spill your coffee and ruin a nice suspension. Some of them also cost the city money in claims.</p>
+    </div>
+    <div>
+      <div class="manager">
+        <svg viewBox="0 0 160 130" role="img" aria-label="An orange tabby cat sitting on a milk crate tagged MANAGER">
+          <rect x="18" y="84" width="112" height="42" rx="3" fill="#2b4f9a"/>
+          <g stroke="#17305f" stroke-width="3"><path d="M18 98h112M18 112h112M46 84v42M74 84v42M102 84v42"/></g>
+          <rect x="52" y="97" width="46" height="14" fill="#f4ecd8"/><text x="75" y="108" font-size="9" font-weight="700" text-anchor="middle" fill="#14161a" font-family="system-ui,sans-serif">MANAGER</text>
+          <path class="tail" d="M116 80c18 2 24-10 20-22" fill="none" stroke="#e08a2e" stroke-width="8" stroke-linecap="round"/>
+          <ellipse cx="78" cy="68" rx="42" ry="20" fill="#e08a2e"/>
+          <g stroke="#b9641a" stroke-width="3" stroke-linecap="round"><path d="M70 50v10M84 49v10M98 52v9"/></g>
+          <ellipse cx="52" cy="74" rx="14" ry="10" fill="#fff6e8"/>
+          <circle cx="44" cy="50" r="18" fill="#e08a2e"/>
+          <path d="M29 40l2-16 12 9zM59 40l-2-16-12 9z" fill="#e08a2e"/>
+          <path d="M32 37l1-8 6 5zM56 37l-1-8-6 5z" fill="#f7b8a8"/>
+          <ellipse cx="44" cy="58" rx="9" ry="6" fill="#fff6e8"/>
+          <circle cx="37" cy="48" r="2.4" fill="#14161a"/><circle cx="51" cy="48" r="2.4" fill="#14161a"/>
+          <path d="M42 55h4l-2 2.5z" fill="#d46a6a"/>
+          <g stroke="#b9641a" stroke-width="2.5" stroke-linecap="round"><path d="M38 34v6M44 33v6M50 34v6"/></g>
+        </svg>
+        <p class="bubble">Mrrp. The cat is not in the training data.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="menu">
+  <div class="wrap">
+    <p class="kicker">The menu</p>
+    <h2>How the first version tested</h2>
+    <p>Every number on this board comes from a test on time the model never saw. I fitted it on records through 2023. I chose its settings on records from January 2024 to June 2025. The test runs from July 2025 through the 2026 surge.</p>
+    <div class="board" role="region" aria-label="Test results" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">&nbsp;</th><th scope="col">MODEL</th><th scope="col">PAST REPAIRS</th><th scope="col">SAME MONTHS</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">RANKING, AUC, JULY 2025 ON</th><td class="win">0.85</td><td>0.77</td><td>0.66</td></tr>
+          <tr><th scope="row">TOP 1% THAT RECORDED ONE</th><td class="win">58%</td><td>54%</td><td>48%</td></tr>
+          <tr><th scope="row">2026 SURGE, AUC</th><td class="win">0.84</td><td>0.77</td><td>0.66</td></tr>
+          <tr><th scope="row">COUNT AT THE 2026 PEAK</th><td>38% SHORT</td><td>NO COUNT</td><td>40% SHORT</td></tr>
+          <tr><th scope="row">2026 PEAK WINDOW, TOP 656 THAT RECORDED ONE</th><td class="win">535</td><td>ABOUT 499</td><td>ABOUT 482</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">First version: fitted on records through 2023, settings chosen January 2024 to June 2025. These are my own reported results. Nobody outside the project has reviewed them yet.</p>
+    <p>AUC is the chance that a street with a recorded pothole outranks one without. A coin flip scores 0.5. Past repairs ranks each street by its repairs in the last two years. Same months ranks it by the same 90 days in the last two years. The model has to beat both, and it does.</p>
+    <p>The model is good at where. It is bad at how many. At the 2026 peak, it expected 38% too few streets to record a pothole. Same months expected 40% too few. The surge caught them both napping.</p>
+    <p><a href="how-it-works/">How it works: the target, the data, the model, the test and the limits</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="kicker">Last winter's check</p>
+    <h2>The worst 90 days of 2026</h2>
+    <p>For the 90 days from February 17, 2026, the first version ranked every street with records from before that day. About one street in eight then recorded a pothole. Of the model's top 656 streets, 535 did. The top 656 by past repairs had about 499. The top 656 by same months had about 482. That is the part I would frame and hang behind the register.</p>
+    <div class="bars" role="img" aria-label="Of each method's top 656 streets, how many recorded a pothole: model 535, past repairs about 499, same months about 482. Any street: about 1 in 8.">
+      <div class="bar model"><span>Model</span><span class="track"><span class="fill" style="display:block;width:81.6%"></span></span><b>535 of 656</b></div>
+      <div class="bar"><span>Past repairs</span><span class="track"><span class="fill" style="display:block;width:76.1%"></span></span><b>about 499</b></div>
+      <div class="bar"><span>Same months</span><span class="track"><span class="fill" style="display:block;width:73.5%"></span></span><b>about 482</b></div>
+      <div class="bar"><span>Any street</span><span class="track"><span class="fill" style="display:block;width:12.2%"></span></span><b>about 1 in 8</b></div>
+    </div>
+    <p style="margin-top:22px">Here is the first version's first pick in each borough for those 90 days. Four of the five recorded a pothole. Staten Island's pick stayed quiet, and nobody's perfect.</p>
+    <ul class="picks">
+      <li><b>Bronx</b>City Island Avenue <span class="yes">✓ recorded</span><small>16 work orders, city rank 5</small></li>
+      <li><b>Brooklyn</b>Gowanus Expressway <span class="yes">✓ recorded</span><small>14 work orders, city rank 1. Elevated: each order also matched another segment, some below.</small></li>
+      <li><b>Manhattan</b>Riverside Drive <span class="yes">✓ recorded</span><small>5 work orders, city rank 13</small></li>
+      <li><b>Queens</b>Steinway Street <span class="yes">✓ recorded</span><small>5 work orders, city rank 3</small></li>
+      <li><b>Staten Island</b>Forest Avenue <span class="no">✗ none recorded</span><small>city rank 9</small></li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div>
+      <p class="kicker">Ingredients</p>
+      <h2>What it reads</h2>
+      <p>Everything here is public. No road sensors, no satellite photos, no crystal ball, just a lot of reading. The model has never seen a pothole. It learned from the paperwork, the weather and the map. Another city's paperwork could train its own copy. None has, yet.</p>
+      <ul class="src">
+        <li>Closed pothole work orders since 2010 (NYC DOT, NYC Open Data)</li>
+        <li>Pothole complaints since 2020 (NYC 311)</li>
+        <li>Street segments and bus routes (OpenStreetMap)</li>
+        <li>Daily weather since 2008, in 9 cells (ERA5 through Open-Meteo)</li>
+        <li>Elevation (Terrain Tiles on AWS)</li>
+        <li>Newer version only: 311 complaints back to 2010, complaints about water main breaks, street flooding and clogged catch basins, DOT street opening and paving permits</li>
+      </ul>
+    </div>
+    <div class="facts" aria-label="Model facts">
+      <h3>Model Facts</h3>
+      <p><strong>Serving size:</strong> 1 street, 90 days</p>
+      <p><strong>Parameters:</strong> 127,714 (first version), 128,930 (newer)</p>
+      <p><strong>May contain:</strong> uncertainty</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div>
+      <p class="kicker">Fine print</p>
+      <h2>What the rank does not say</h2>
+      <div class="paper receipt">
+        <p>Labels are records, not potholes. A street that reports less looks safer than it is.</p>
+        <p>Elevated roads share repair records with the streets under them.</p>
+        <p>The rank is for inspection. It does not say a pothole exists today.</p>
+      </div>
+    </div>
+    <div>
+      <p class="kicker">Be right back</p>
+      <h2>Fresh test in April</h2>
+      <p>On or after April 6, 2027, I score the newer version's winter count once against the city's records. It passes if the city records a pothole on 7,253 to 8,864 streets. I set it down on the evening of December 8, 2026, New York time, before any of the window's records were counted. Win or miss, the score goes on this page. No take-backs, no fiddling with the bar.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Independent project. Not affiliated with or endorsed by the City of New York or any of its agencies.</p>
+    <p>Repository: <a href="https://github.com/gmrmk/stratum">github.com/gmrmk/stratum</a>. The 3D map and the forecast report, keyed to OpenStreetMap segments: ODbL 1.0.</p>
+    <p><a href="https://www.openstreetmap.org/copyright">Street map data © OpenStreetMap contributors, available under the Open Database License.</a></p>
+    <p><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, under CC BY 4.0. Contains modified Copernicus Climate Change Service information 2026. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains. <a href="https://doi.org/10.24381/cds.adbb2d47">ERA5 hourly data, doi:10.24381/cds.adbb2d47</a>.</p>
+    <p><a href="https://data.cityofnewyork.us/">NYC Open Data</a>: Street Pothole Work Orders, Closed (x9wy-ing4); 311 Service Requests (erm2-nwe9, 76ig-c548); Street Construction Permits (tqtj-sjs8, c9sj-fmsg).</p>
+    <p>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles, Registry of Open Data on AWS</a> (<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">attribution list</a>).</p>
+    <p><a href="https://threejs.org/">three.js, MIT License</a>, inside the 3D map. Built with Claude Code.</p>
+    <p class="gag">Paid for in part by The Partnership For A Pothole-Free America*<br><small>*Not a real org, Jonah paid for this himself with his own Earth money!</small></p>
+  </div>
+</footer>
+</body>
+</html>

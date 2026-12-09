@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Stratum works: a technical deep dive</title>
+<meta name="description" content="The prediction target, data joins, model, temporal holdout, baselines, calibration problem and pre-set test behind Stratum's 90-day pothole ranking for New York City, and where a ranking fits in pavement management.">
+<style>
+:root{--asphalt:#0d0f13;--asphalt-2:#161a21;--line:#2b313c;--cream:#f4ecd8;--ink:#14161a;--muted:#aab2bf;--awning:#17643f;--awning-2:#1f7a4d;--sticker:#ffd23f;--link:#8fd3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--asphalt);color:var(--cream);font:17px/1.65 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--link)}
+a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--sticker);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:0;background:var(--sticker);color:var(--ink);padding:.6rem 1rem;z-index:10}
+.skip:focus{left:0}
+.awning{background:repeating-linear-gradient(90deg,var(--awning) 0 56px,var(--awning-2) 56px 112px);border-bottom:6px solid #0b3a24}
+.awning .in{max-width:1080px;margin:0 auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.12em;color:#fff;text-decoration:none;font-size:1.15rem}
+.nav{display:flex;gap:18px;flex-wrap:wrap}
+.nav a{color:#fff;font-weight:700;text-decoration:none;font-size:.95rem}
+.nav a:hover{text-decoration:underline}
+main{max-width:820px;margin:0 auto;padding:44px 20px 20px}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 .4em}
+h2{font-size:clamp(1.35rem,3vw,1.8rem);line-height:1.2;margin:2.4em 0 .6em;padding-top:1.2em;border-top:1px solid var(--line)}
+h3{font-size:1.1rem;margin:1.6em 0 .4em;color:#fff}
+p{margin:0 0 1em}
+.kicker{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--sticker);font-weight:700;margin:0 0 .6rem}
+.sub{color:var(--muted);font-size:1.05rem}
+.summary{background:var(--cream);color:var(--ink);border-radius:6px;padding:20px 24px;margin:26px 0;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.summary h2{margin:0 0 .5em;padding:0;border:0;font-size:1.2rem}
+.summary ul{margin:0;padding-left:1.1rem}
+.summary li{margin:.35rem 0}
+.summary a{color:#0a3f8f}
+.status{background:#231d0a;border:1px solid #6b5a12;border-left:6px solid var(--sticker);color:#fff3c4;padding:12px 16px;border-radius:8px;margin:0 0 1.2em;font-size:.97rem}
+nav.toc{background:var(--asphalt-2);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 10px}
+nav.toc ol{margin:0;padding-left:1.3rem;columns:2;column-gap:28px}
+nav.toc li{margin:.2rem 0;break-inside:avoid}
+.tw{overflow-x:auto;margin:0 0 1.2em;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+th,td{padding:.55rem .7rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{background:var(--asphalt-2);color:var(--sticker);font-size:.82rem;letter-spacing:.06em;text-transform:uppercase}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+code{background:#20252e;padding:.08em .35em;border-radius:4px;font-size:.92em}
+.small{font-size:.9rem;color:var(--muted)}
+ol.refs{padding-left:1.3rem;font-size:.95rem}
+ol.refs li{margin:.45rem 0}
+footer{max-width:820px;margin:0 auto;padding:30px 20px 60px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}
+@media (max-width:640px){nav.toc ol{columns:1}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the article</a>
+<header class="awning"><div class="in">
+  <a class="brand" href="../">STRATUM</a>
+  <nav class="nav" aria-label="Site">
+    <a href="../#map">3D map</a>
+    <a href="../nyc_risk_2026-12-07.html">Ranked street report</a>
+    <a href="../#menu">How it tested</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<p class="kicker">Technical deep dive</p>
+<h1>How Stratum works</h1>
+<p class="sub">A segment-level, 90-day pothole ranking for New York City: the target, the data joins, the model, the temporal holdout, the calibration problem, and where a ranking fits in a pavement management program.</p>
+
+<div class="summary">
+  <h2>The 30-second version</h2>
+  <ul>
+    <li><strong>What it does.</strong> For each of New York City's 65,615 street segments, Stratum estimates the chance that a pothole there is reported in the next 90 days and then repaired by NYC DOT. It sorts the streets by that chance.</li>
+    <li><strong>What it reads.</strong> Public records only: the city's closed pothole work orders, 311 complaints, the OpenStreetMap street network, daily weather since 2008 and terrain.</li>
+    <li><strong>How it was tested.</strong> On months that came after everything the model was fitted on, including the severe 2026 winter. It ranked streets better than two simple methods a street department could use today.</li>
+    <li><strong>What it gets wrong.</strong> Citywide totals. It predicted too few potholes in the 2026 surge, and a recalibrated version predicted too many. Use the order of the streets, not the count.</li>
+    <li><strong>What it is for.</strong> Sending inspectors and crews to the likeliest streets first. It does not say a pothole exists today, and it does not replace an inspection.</li>
+  </ul>
+</div>
+
+<p class="status">All results on this page are the author's own reported results from one project. They have not been reviewed by anyone outside it. One forward test is fixed in advance and will be scored on or after April 6, 2027.</p>
+
+<nav class="toc" aria-label="Contents"><ol>
+  <li><a href="#why">Why potholes form</a></li>
+  <li><a href="#city">How New York handles them</a></li>
+  <li><a href="#target">The prediction target</a></li>
+  <li><a href="#data">Data sources and joins</a></li>
+  <li><a href="#features">Feature groups</a></li>
+  <li><a href="#model">The model</a></li>
+  <li><a href="#eval">Training and the temporal holdout</a></li>
+  <li><a href="#baselines">The two baselines</a></li>
+  <li><a href="#results">Results</a></li>
+  <li><a href="#calibration">The calibration problem</a></li>
+  <li><a href="#preset">The pre-set test</a></li>
+  <li><a href="#use">Where a ranking fits</a></li>
+  <li><a href="#limits">Limits</a></li>
+  <li><a href="#sources">Sources</a></li>
+</ol></nav>
+
+<h2 id="why">1. Why potholes form</h2>
+<p>An asphalt street is a layered structure. A bituminous surface course sits on a base and subbase, which sit on the native subgrade. The surface carries the wheel loads down into the lower layers and keeps water out of them. A pothole is what happens when both jobs fail at the same spot.</p>
+<p>The usual sequence in a cold, wet climate is well established in pavement engineering:</p>
+<ul>
+  <li><strong>Cracking lets water in.</strong> Asphalt binder oxidizes and stiffens with age, and repeated loading produces fatigue cracking. Joints around utility cuts and patches are also common entry points.</li>
+  <li><strong>Freeze-thaw opens a void.</strong> Water expands by roughly 9% when it freezes. In the base and in the cracks it lifts and loosens material. On thaw the ice melts, the material is left saturated and weak, and a void can remain under the surface.</li>
+  <li><strong>Traffic breaks the unsupported surface.</strong> Pavement damage grows very steeply with axle load; the classic rule of thumb from the AASHO Road Test is about the fourth power. One loaded bus or truck axle does the work of thousands of cars. That is why bus routes and truck routes fail first.</li>
+  <li><strong>The hole grows and tends to come back.</strong> Once the surface ravels, each passing tire pumps water and fines out of the hole. A patch placed in winter, on a wet base, with cold mix, often does not bond well and can fail again at the same spot.</li>
+</ul>
+<p>So the risk at a given block depends on things that leave traces in public records: how cold and wet the recent seasons were and how often the temperature crossed freezing, how heavy the regular traffic is, the kind of road and surface, how water drains, and whether the block has already needed repairs. Stratum's inputs were chosen to stand in for those causes. It does not measure the pavement itself.</p>
+
+<h2 id="city">2. How New York handles them</h2>
+<p>Pothole repair in New York is mostly reactive, as it is in most cities. A resident reports a defect to 311, or it enters DOT's records from inside the agency. NYC 311 defines a pothole as a shallow hole or crack in the street surface and says that DOT will fill most potholes within 15 days of a report [1]. In March 2026 DOT said its average repair time was two days after a report, that it had repaired more than 66,000 potholes since January 1 of that year after a winter of record snowfall and sustained cold, and that it was sending out 80 crews for a one-day repair blitz [2]. Each completed repair is a closed work order, and the city publishes those work orders on NYC Open Data [3].</p>
+<p>Reactive patching is one half of pavement management. The other half is planned work: crack sealing, resurfacing (DOT expected to resurface 1,150 lane miles in 2026 [2]) and full reconstruction. To plan that work, the city inspects its streets and publishes a pavement rating for each block on a 1 to 10 scale, which it groups into good, fair and poor [4]. A condition rating describes the surface on the day of the inspection. It is the standard input for choosing resurfacing candidates.</p>
+<p>The cost of the defects that get through is not only the repair. In a 2015 analysis the City Comptroller counted 12,286 property damage claims and 5,913 personal injury claims for defective roadways over fiscal years 2010 to 2015, with settlements of nearly $138 million, almost all of it for injuries [5].</p>
+<p>A 90-day risk ranking sits between the two halves. It is not a condition survey and not a work order. It is a short-horizon estimate of where the next reports are most likely, which is the question a patching supervisor has at the start of a freeze-thaw season.</p>
+
+<h2 id="target">3. The prediction target</h2>
+<p><strong>Target definition.</strong> For a street segment <em>s</em> and a forecast date <em>t</em>, the label is 1 if at least one closed NYC DOT pothole work order with a report date in the 90 days from <em>t</em> is matched to <em>s</em>, and 0 otherwise. In plain terms: a pothole that someone reported in the window and a crew later repaired. The model outputs a calibrated probability of that event for every segment, and the product is the ordering of segments by that probability.</p>
+<p><strong>Unit of analysis.</strong> A segment is one OpenStreetMap way. There are 65,615 of them inside the five boroughs: 22,669 in Queens, 14,739 in Brooklyn, 10,406 in the Bronx, 9,278 in Manhattan and 8,523 on Staten Island.</p>
+<p><strong>Segment-level labels.</strong> Work orders carry a point location. Each one is assigned to its nearest segment within 100 m, and also to any other segment within 10 m of being equally near, so that a repair at an intersection counts for every street that meets there. Of 413,659 closed work orders from 2010 on, 413,355 matched a segment, which produced 522,875 segment events.</p>
+<p><strong>What the label is not.</strong> It is a record, not a physical pothole. A defect nobody reports and no crew repairs never becomes a label. In the work order feed, 61.8% of rows carry the origin code for Citizen and 33.7% the code for Yard, so most labels begin with a resident's report. That has consequences for fairness and use, covered under <a href="#limits">Limits</a>. Because the work order feed closes with a lag, a window can only be scored once its orders have had time to close; the project allows 30 days.</p>
+
+<h2 id="data">4. Data sources and joins</h2>
+<div class="tw" role="region" aria-label="Data sources" tabindex="0"><table>
+<thead><tr><th>Source</th><th>What it supplies</th><th>How it joins to a segment</th></tr></thead>
+<tbody>
+<tr><td>NYC DOT, Street Pothole Work Orders, Closed (NYC Open Data <code>x9wy-ing4</code>)</td><td>The labels, and each segment's repair history. 413,659 orders since 2010.</td><td>Point to nearest segment within 100 m, plus ties within 10 m.</td></tr>
+<tr><td>NYC 311 Service Requests (<code>erm2-nwe9</code>)</td><td>Pothole complaints, 312,729 since 2020. Inputs only, never labels.</td><td>Same point match. In the first version only complaints with coordinates are used.</td></tr>
+<tr><td>OpenStreetMap, through Overpass</td><td>The street network, road class, surface type, bridge and tunnel flags, and bus route relations.</td><td>Each way is a node of the graph. Two ways share an edge when they share a junction.</td></tr>
+<tr><td>ERA5 reanalysis, through the Open-Meteo archive</td><td>Daily weather in 9 grid cells, from 2008-01-01.</td><td>Each segment reads the cell nearest to it.</td></tr>
+<tr><td>Terrain Tiles on AWS</td><td>Elevation.</td><td>Read at the segment's location.</td></tr>
+<tr><td>Newer version only</td><td>311 complaints for 2010 to 2019 (<code>76ig-c548</code>); complaints that name only a block, placed on that block; work orders split by origin (Citizen or Yard); 311 complaints about water main breaks, street flooding and clogged catch basins; DOT street opening permits and in-house paving and milling permits (<code>tqtj-sjs8</code>, <code>c9sj-fmsg</code>); averages over neighbouring segments.</td><td>Same point match, 100 m.</td></tr>
+</tbody></table></div>
+<p>Everything is public and keyless. Nothing comes from sensors, vehicles, imagery or city systems that are not published. The city's pavement ratings (<code>6yyb-pb25</code>) were examined in a separate exploratory run; neither model described here reads them.</p>
+<p><strong>Leakage control in the joins.</strong> Every feature for a forecast date is built only from records dated before that date, with a lag that reflects when each feed actually becomes available. Weather is the clearest case: the reanalysis runs a few days behind the calendar, so the forecast dated 2026-12-07 reads weather through 2026-11-30 and no day is filled in.</p>
+
+<h2 id="features">5. Feature groups</h2>
+<p>The inputs fall into five groups. Each stands in for one of the physical causes in section 1.</p>
+<div class="tw" role="region" aria-label="Feature groups" tabindex="0"><table>
+<thead><tr><th>Group</th><th>Inputs</th><th>Physical reason</th></tr></thead>
+<tbody>
+<tr><td>Weather history</td><td>730 days of daily weather for the segment's grid cell</td><td>Freeze-thaw cycling and moisture over the last two winters drive when the surface loses support.</td></tr>
+<tr><td>Structure and material</td><td>Road class, surface type, bridge and tunnel flags, elevation</td><td>Paving stones and bridge decks fail in their own ways, and class is a proxy for design and traffic.</td></tr>
+<tr><td>Loading</td><td>Bus routes on the segment</td><td>Buses are the heaviest regular axle loads on a city street.</td></tr>
+<tr><td>Repair history</td><td>Past closed work orders on the segment</td><td>A patched spot tends to fail again.</td></tr>
+<tr><td>Demand</td><td>Past 311 pothole complaints on the segment</td><td>Reports that have not yet become repairs. In the first version's test, dropping these changed F1 from 0.395 to 0.396, so they added nothing measurable there.</td></tr>
+<tr><td>Newer version: water, cuts and neighbours</td><td>Water main, flooding and catch basin complaints; street opening and paving permits; neighbour averages</td><td>Drainage problems and utility cuts are known routes for water into the pavement, and recent paving resets a block's history.</td></tr>
+</tbody></table></div>
+
+<h2 id="model">6. The model</h2>
+<p>Stratum is a spatio-temporal graph attention network. It has three parts:</p>
+<ul>
+  <li><strong>A temporal convolutional encoder</strong> reads the 730-day daily weather series for the segment's cell and compresses it to a vector.</li>
+  <li><strong>A static encoder</strong> handles the segment's other inputs.</li>
+  <li><strong>Two graph attention layers</strong> mix each segment's representation with those of the streets it touches, with learned attention weights. This is how a block can inherit signal from the block next to it, which shares its base, its drainage and its traffic.</li>
+</ul>
+<p>The network is small: 127,714 parameters in the first version and 128,930 in the newer one. A Platt map, a one-dimensional logistic regression fitted on a validation span, turns the network's score for each segment into a probability. Uncertainty is reported as the spread over 10 Monte Carlo dropout passes. The newer version's forecast averages five networks that differ only in their random seed, each with its own Platt map.</p>
+<p>The same code takes another city or another asset through a configuration file: a bounding box, the boundary relations for its districts and a feed of dated, located repair or report records. Only New York has been run on live data. Two further New York configurations, for street flooding and for water main breaks, were built as far as the label matrix and never trained, so there is no score for either.</p>
+
+<h2 id="eval">7. Training and the temporal holdout</h2>
+<p>The first version was evaluated with a strict split in time. This is the version every benchmark on this site comes from.</p>
+<div class="tw" role="region" aria-label="Evaluation spans" tabindex="0"><table>
+<thead><tr><th>Span</th><th>Dates</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Training</td><td>Labels through 2023-12-31</td><td>Fitting the weights. A window is kept only if its whole 90-day label span ends by that date.</td></tr>
+<tr><td>Validation</td><td>2024-01-01 to 2025-06-30</td><td>Choosing the stopping epoch, fitting the Platt map, setting the decision threshold.</td></tr>
+<tr><td>Test</td><td>13 windows starting 2025-07-22 to 2026-07-17, 30 days apart</td><td>Reported once. Positive rate 7.04%.</td></tr>
+</tbody></table></div>
+<p><strong>Why the split is by time.</strong> A random split of segment-windows would put neighbouring blocks and overlapping windows of the same winter on both sides of the split. Repair records are strongly correlated in space and time, so a model would score well by memorizing a season. A forecast is used forward in time, so it has to be tested forward in time. The test span here also happens to contain the hardest case available: the 2026 surge, when 311 pothole complaints from January 1 to March 21 ran 125% above the same period of 2025 (23,311 against 10,362).</p>
+<p>The newer version is a refit with the spans moved forward so that the forecast can use recent records. It was tested on three windows, and it is the version behind the winter 2026 to 2027 map. The two versions are never mixed in one claim on this site.</p>
+
+<h2 id="baselines">8. The two baselines</h2>
+<p>A learned model is only worth deploying if it beats what a street department can compute in a spreadsheet. Both baselines rank the same 65,615 segments on the same windows.</p>
+<ul>
+  <li><strong>Past repairs.</strong> Rank each segment by its count of repairs in the last two years. This is the standard "worst streets first" list.</li>
+  <li><strong>Same months.</strong> Rank each segment by its repairs in the same 90 calendar days of the last two years. This is a seasonal naive forecast, and it also yields an expected count.</li>
+</ul>
+
+<h2 id="results">9. Results</h2>
+<div class="tw" role="region" aria-label="Results" tabindex="0"><table>
+<thead><tr><th>Measure, first version</th><th class="n">Stratum</th><th class="n">Past repairs</th><th class="n">Same months</th></tr></thead>
+<tbody>
+<tr><td>AUC, 13 test windows</td><td class="n">0.847</td><td class="n">0.772</td><td class="n">0.656</td></tr>
+<tr><td>Precision in the top 1%, 13 test windows</td><td class="n">58%</td><td class="n">54%</td><td class="n">48%</td></tr>
+<tr><td>F1 at the stored threshold, 13 test windows</td><td class="n">0.395</td><td class="n">0.348</td><td class="n">0.323</td></tr>
+<tr><td>AUC, 8 surge windows from 2025-12-19</td><td class="n">0.841</td><td class="n">0.771</td><td class="n">0.658</td></tr>
+<tr><td>Peak window from 2026-02-17: of the top 656 segments, how many recorded a pothole</td><td class="n">535 (81.6%)</td><td class="n">about 499 (76.1%)</td><td class="n">about 482 (73.5%)</td></tr>
+</tbody></table></div>
+<p><strong>Reading the table.</strong> AUC is the probability that a randomly chosen segment that recorded a pothole is ranked above a randomly chosen one that did not; 0.5 is chance. Precision at k is the share of the top k segments that recorded one, which is the number that matters to a crew with a fixed number of stops. In the peak window the base rate was 12.2% (8,036 of 65,615 segments), so the top 1% of the ranking was hit at about 6.7 times the base rate.</p>
+<p>The margin over past repairs is real but modest at the very top of the list: 535 against about 499 of 656. The larger gap is in AUC, which measures the whole ordering. That pattern is what one would expect. The streets with the worst repair history are obvious to every method. The model's added value is further down, among streets whose history alone does not single them out.</p>
+<p>One caution on the surge numbers: F1 rose for every method in the surge windows because the base rate rose. The rise is not evidence that any method foresaw the surge.</p>
+
+<h2 id="calibration">10. The calibration problem</h2>
+<p>Ranking and level are separate properties. Stratum's ranking held up through the surge. Its level did not.</p>
+<ul>
+  <li>Over the 13 test windows, the first version's expected count was 19% below the record.</li>
+  <li>Over the 8 surge windows the city recorded 45,993 segment-windows with a pothole; the model expected 35,872, which is 22% short. Same months expected 31,150.5, 32% short.</li>
+  <li>In the peak window the model expected about 4,958 segments against 8,036 recorded, 38% short. Same months was 40% short.</li>
+  <li>Five networks that differed only in their seed ranged from 2% to 23% short over the surge.</li>
+  <li>The refits were calibrated on later spans. The first refit's span held the 2026 surge, and its expected count ran 34% above the record on its three test windows. The newer version, the one behind the winter map, ran 41% above.</li>
+</ul>
+<p>The cause is structural. A Platt map is fitted on a fixed validation span, so the probabilities carry that span's base rate forward. The citywide rate is driven by the severity of the winter, which the model does not forecast: it reads past weather, not next season's. When the season is harsher than the calibration span, every probability is too low by a similar factor and the order is preserved. When the calibration span contains an extreme season, the next ordinary season is overpredicted.</p>
+<p>The practical rule follows directly: <strong>trust the order, not the total.</strong> Use the ranking to decide where to look first. Do not use the sum of probabilities to budget crews or materials, and treat the "flagged" and "expected" counts on the map as reading high.</p>
+
+<h2 id="preset">11. The pre-set test</h2>
+<p>Because the level has missed in both directions, the newer version's count is subject to one forward test with the pass range fixed in advance.</p>
+<ul>
+  <li><strong>Forecast.</strong> For the 90 days from 2026-12-07 to 2027-03-06, the newer version expects 7,977.7 of the 65,615 segments to record at least one closed pothole work order.</li>
+  <li><strong>Rule.</strong> The level is met if the forecast is within 10% of the record, that is |expected / recorded − 1| ≤ 0.10. That gives a pass range of 7,253 to 8,864 recorded segments.</li>
+  <li><strong>Timing.</strong> The test record was written at 2026-12-09 01:01 UTC, the evening of December 8 in New York and the second day of the window, before any of the window's records were counted. It will be scored once, on or after 2027-04-06, when every order reported in the window has had 30 days to close.</li>
+  <li><strong>Reference.</strong> The same-months baseline expects 4,527.</li>
+</ul>
+<p>The result will be posted on this site whether it passes or fails. Given the 41% overshoot on the test windows, a miss on the high side is a realistic outcome, and the ranking's AUC against the same record will be reported beside it.</p>
+
+<h2 id="use">12. Where a ranking fits in a pavement management program</h2>
+<p>A pavement management program answers three questions at different horizons: which streets to rebuild or resurface over years, which to preserve with lighter treatments before they fail, and where to send patching crews this week. Condition ratings serve the first two. Complaints serve the third, after the fact. A 90-day segment ranking is aimed at the gap between them.</p>
+<ul>
+  <li><strong>Targeted inspection.</strong> An inspector's route can cover the top of the list in each district before the freeze-thaw season peaks. In the 2026 peak window, four of every five segments in the top 1% went on to record a pothole.</li>
+  <li><strong>Proactive patching and sealing.</strong> A crew that is already on a block for one report can treat the adjacent high-rank segments in the same visit. Sealing cracks before water gets in is far cheaper than patching after the surface breaks, and a planned repair in dry conditions lasts longer than an emergency one.</li>
+  <li><strong>A second input for resurfacing.</strong> A block that is rated fair but ranks high on 90-day risk is a candidate for a closer look. The ranking should sit beside the condition rating, not replace it.</li>
+  <li><strong>Fewer incidents.</strong> A defect repaired before it opens is one that cannot damage a wheel or injure a cyclist. Stratum has not been deployed, so no reduction in damage, injuries or claims has been measured. The size of the claims in [5] is the reason the question is worth asking.</li>
+  <li><strong>Portability.</strong> A city with a dated, located record of repairs or reports and an OpenStreetMap network could train its own copy with a configuration file. None has done so yet.</li>
+</ul>
+<p>What a ranking should not be used for: as proof of a defect, as a substitute for inspection, as a count for budgeting, or as the only basis for deciding which neighbourhoods get attention.</p>
+
+<h2 id="limits">13. Limits</h2>
+<ul>
+  <li><strong>Reporting bias.</strong> The labels are records. A neighbourhood that reports less looks safer than it is, and a low reporting rate cannot be told apart from a low incident rate without a second, unbiased signal. Stratum has none. Used alone, the ranking would send crews where people already report. A deployment should check the ranking against inspector-found defects and the city's own condition ratings.</li>
+  <li><strong>Thinning complaint locations.</strong> The share of 311 pothole complaints with no coordinates rose from 5% in 2020 to 57% in 2026. The first version uses only complaints that carry a point. The newer version also places complaints that name their block.</li>
+  <li><strong>Elevated roads.</strong> The match is two-dimensional. A work order on an elevated expressway and one on the street beneath it land on the same segments. The top-ranked segment in the city, on the Gowanus Expressway, is affected: in the 2026 peak window every one of its 14 orders also matched another segment.</li>
+  <li><strong>Level.</strong> See section 10. The expected count has been wrong by 19% to 41% in both directions.</li>
+  <li><strong>No structural data.</strong> The model does not see pavement age, layer thickness, traffic counts or truck routes. It can only infer them, weakly, from class, bus routes, permits and history.</li>
+  <li><strong>One city, one author.</strong> Every number here comes from New York and from one project. The 2027 test is the first check that was fixed before its data existed.</li>
+</ul>
+
+<h2 id="sources">14. Sources</h2>
+<p class="small">City-specific statements are cited to the public page they were read on, on December 9, 2026. Pavement mechanics in section 1 is standard engineering knowledge. Model, data and result figures are from the project's own records.</p>
+<ol class="refs">
+  <li>NYC 311, "Pothole": definition of a pothole and "DOT will fill most potholes within 15 days." <a href="https://portal.311.nyc.gov/article/?kanumber=KA-01093">portal.311.nyc.gov/article/?kanumber=KA-01093</a></li>
+  <li>NYC DOT press release, March 20, 2026, on its second pothole blitz of the year: more than 66,000 potholes repaired since January 1, average repair time of two days after a report, 80 crews, 1,150 lane miles of resurfacing expected. <a href="https://www.nyc.gov/html/dot/html/pr2026/nyc-dot-launches-second-major-pothole-blitz.shtml">nyc.gov/html/dot/html/pr2026/nyc-dot-launches-second-major-pothole-blitz.shtml</a></li>
+  <li>NYC Open Data: Street Pothole Work Orders, Closed (<code>x9wy-ing4</code>); 311 Service Requests (<code>erm2-nwe9</code>, <code>76ig-c548</code>); Street Construction Permits (<code>tqtj-sjs8</code>, <code>c9sj-fmsg</code>). <a href="https://data.cityofnewyork.us/">data.cityofnewyork.us</a></li>
+  <li>City of New York, Street Pavement Rating dataset description: ratings from 1 to 10, grouped as good, fair and poor. <a href="https://catalog.data.gov/dataset/street-pavement-rating">catalog.data.gov/dataset/street-pavement-rating</a></li>
+  <li>Office of the New York City Comptroller, "ClaimStat Alert: Pothole City, a data-driven look at NYC roadways," July 30, 2015. <a href="https://comptroller.nyc.gov/reports/claimstat/reports/claimstat-alert-pothole-city-a-data-driven-look-at-nyc-roadways/">comptroller.nyc.gov</a></li>
+  <li>Street network: © OpenStreetMap contributors, Open Database License. <a href="https://www.openstreetmap.org/copyright">openstreetmap.org/copyright</a></li>
+  <li>Weather: ERA5 hourly data, Copernicus Climate Change Service, <a href="https://doi.org/10.24381/cds.adbb2d47">doi:10.24381/cds.adbb2d47</a>, through <a href="https://open-meteo.com/">Open-Meteo.com</a>.</li>
+  <li>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles, Registry of Open Data on AWS</a>.</li>
+</ol>
+</main>
+
+<footer>
+  <p>Independent project. Not affiliated with or endorsed by the City of New York or any of its agencies.</p>
+  <p><a href="../">Back to the map</a> · <a href="https://github.com/gmrmk/stratum">github.com/gmrmk/stratum</a> · Built with Claude Code.</p>
+</footer>
+</body>
+</html>
