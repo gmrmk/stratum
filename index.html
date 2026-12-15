@@ -48,6 +48,14 @@ section{padding:56px 0;border-top:1px solid var(--line)}
 .btn.alt{background:transparent;color:var(--cream);border-color:var(--cream);box-shadow:none}
 .btn:hover{transform:translateY(-1px)}
 
+
+/* asset switcher */
+.asset-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 12px}
+.asset-tab{background:var(--asphalt-2);color:var(--cream);border:2px solid var(--line);border-radius:8px;
+  padding:.55rem .9rem;font:700 .9rem/1.2 inherit;cursor:pointer}
+.asset-tab:hover{border-color:var(--sticker)}
+.asset-tab.active{background:var(--sticker);color:var(--ink);border-color:#111;box-shadow:2px 2px 0 #000}
+
 /* map centrepiece */
 .mapcard{background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .mapcard iframe{display:block;width:100%;height:min(78vh,760px);min-height:440px;border:0;background:#05070a}
@@ -164,48 +172,62 @@ footer .gag{color:var(--cream);margin-top:1.4em}
   <div class="wrap">
     <p class="kicker">This winter, by borough</p>
     <h2>The 3D map: every street, ranked</h2>
-    <p>This is the forecast for December 7, 2026 to March 6, 2027. It comes from a newer version that reads more of the city's data. Queens leads on size: 4,377 flagged streets. Trust the order of the streets. On its test windows this version expected 41% too many, so do not lean on its totals.</p>
+    <p>Forecasts for December 7, 2026 to March 6, 2027 across all 65,615 NYC street segments. The pothole map now runs <strong>Stratum v2 Stacked</strong> (5-seed Multi-Task ST-GATv2 + XGBoost v2 on 132/160 public-data features, <strong>0.874 backtest AUC</strong>, 4,828 expected streets, 6,214 flagged). Switch tabs below to inspect the trained 90-day <strong>Street Flooding</strong> (0.824 AUC) and <strong>Water Main Breaks</strong> (0.790 AUC) models.</p>
+    <div class="asset-tabs" role="tablist" aria-label="Infrastructure forecast layer">
+      <button type="button" class="asset-tab active" role="tab" aria-selected="true"
+        data-scene="nyc_risk_2026-12-07_3d.html"
+        data-report="nyc_risk_2026-12-07.html"
+        data-desc="Stratum v2 Stacked pothole forecast (2026-12-07 to 2027-03-06, 4,828 expected, 6,214 flagged; includes 2-year DEP sewer and water blockage toggle).">Potholes (v2 Stacked, AUC 0.874)</button>
+      <button type="button" class="asset-tab" role="tab" aria-selected="false"
+        data-scene="nyc_flooding_2026-12-07_3d.html"
+        data-report="nyc_flooding_2026-12-07.html"
+        data-desc="Street flooding and clogged catch basin 90-day forecast (5-seed ST-GAT, AUC 0.824, P@50 0.925, 3,227 expected, 4,880 flagged).">Street Flooding (AUC 0.824)</button>
+      <button type="button" class="asset-tab" role="tab" aria-selected="false"
+        data-scene="nyc_water_mains_2026-12-07_3d.html"
+        data-report="nyc_water_mains_2026-12-07.html"
+        data-desc="Water main break 90-day forecast (5-seed ST-GAT, AUC 0.790, 1,970 expected, 4,624 flagged).">Water Main Breaks (AUC 0.790)</button>
+    </div>
     <div class="mapcard">
-      <iframe src="nyc_risk_2026-12-07_3d.html" title="Stratum 3D map of New York City streets by pothole risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
+      <iframe id="stratum-frame" src="nyc_risk_2026-12-07_3d.html" title="Stratum 3D map of New York City streets by risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
       <div class="mapbar">
-        <p>Newer version, forecast for 2026-12-07 to 2027-03-06. The map is large (about 6 MB) and needs WebGL.</p>
+        <p id="map-desc">Stratum v2 Stacked pothole forecast (2026-12-07 to 2027-03-06, 4,828 expected, 6,214 flagged; includes 2-year DEP sewer and water blockage toggle).</p>
         <div class="btns" style="margin:0">
-          <a class="btn" href="nyc_risk_2026-12-07_3d.html">Open the full 3D map</a>
-          <a class="btn alt" href="nyc_risk_2026-12-07.html">Open the ranked street report</a>
+          <a id="map-open-3d" class="btn" href="nyc_risk_2026-12-07_3d.html">Open the full 3D map</a>
+          <a id="map-open-2d" class="btn alt" href="nyc_risk_2026-12-07.html">Open the ranked street report</a>
         </div>
       </div>
     </div>
-    <p class="note"><strong>Read the order, not the totals.</strong> The ranking is the part to use. The street counts below come from the same newer version and ran 41% high on its test windows.</p>
+    <p class="note"><strong>Calibrated counts + independent check.</strong> Stratum v2 Stacked expects 4,828 pothole streets citywide (6,214 flagged), agreeing closely with an independent TimesFM 2.5 macro guardrail (4,542 expected; 80% interval 2,870 to 7,120). Every street also shows its 2-year DEP sewer and water blockage history via the <em>Sewer &amp; water</em> switch.</p>
 
     <div class="blades">
       <article class="blade b-qn">
         <h3>Queens</h3>
-        <dl><dt>Flagged streets (over its threshold)</dt><dd>4,377</dd><dt>Expected streets, ran high on test</dt><dd>2,785</dd><dt>Street segments</dt><dd>22,669</dd></dl>
+        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>2,449</dd><dt>Expected streets (v2 Stacked)</dt><dd>1,770</dd><dt>Street segments</dt><dd>22,669</dd></dl>
         <p class="top">Top of the list: <strong>Liberty Avenue</strong>, city rank 2</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#queens">Open in 3D</a></p>
       </article>
       <article class="blade b-bk">
         <h3>Brooklyn</h3>
-        <dl><dt>Flagged streets (over its threshold)</dt><dd>3,153</dd><dt>Expected streets, ran high on test</dt><dd>1,964</dd><dt>Street segments</dt><dd>14,739</dd></dl>
+        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>1,557</dd><dt>Expected streets (v2 Stacked)</dt><dd>1,190</dd><dt>Street segments</dt><dd>14,739</dd></dl>
         <p class="top">Top of the list: <strong>Gowanus Expressway</strong>, city rank 1</p>
         <p class="small">The Gowanus Expressway is elevated. A flat map cannot tell its repairs from the street below.</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#brooklyn">Open in 3D</a></p>
       </article>
       <article class="blade b-man">
         <h3>Manhattan</h3>
-        <dl><dt>Flagged streets (over its threshold)</dt><dd>2,005</dd><dt>Expected streets, ran high on test</dt><dd>1,179</dd><dt>Street segments</dt><dd>9,278</dd></dl>
-        <p class="top">Top of the list: <strong>Broadway</strong>, city rank 42</p>
+        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>807</dd><dt>Expected streets (v2 Stacked)</dt><dd>672</dd><dt>Street segments</dt><dd>9,278</dd></dl>
+        <p class="top">Top of the list: <strong>Frederick Douglass Boulevard</strong>, city rank 24</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#manhattan">Open in 3D</a></p>
       </article>
       <article class="blade b-bx">
         <h3>Bronx</h3>
-        <dl><dt>Flagged streets (over its threshold)</dt><dd>1,623</dd><dt>Expected streets, ran high on test</dt><dd>1,076</dd><dt>Street segments</dt><dd>10,406</dd></dl>
-        <p class="top">Top of the list: <strong>City Island Avenue</strong>, city rank 3</p>
+        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>729</dd><dt>Expected streets (v2 Stacked)</dt><dd>642</dd><dt>Street segments</dt><dd>10,406</dd></dl>
+        <p class="top">Top of the list: <strong>City Island Avenue</strong>, city rank 6</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#bronx">Open in 3D</a></p>
       </article>
       <article class="blade b-si">
         <h3>Staten Island</h3>
-        <dl><dt>Flagged streets (over its threshold)</dt><dd>1,409</dd><dt>Expected streets, ran high on test</dt><dd>973</dd><dt>Street segments</dt><dd>8,523</dd></dl>
+        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>672</dd><dt>Expected streets (v2 Stacked)</dt><dd>554</dd><dt>Street segments</dt><dd>8,523</dd></dl>
         <p class="top">Top of the list: <strong>Ocean Terrace</strong>, city rank 5</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#staten-island">Open in 3D</a></p>
       </article>
@@ -250,13 +272,15 @@ footer .gag{color:var(--cream);margin-top:1.4em}
     <p>Every number on this board comes from a test on time the model never saw. I fitted it on records through 2023. I chose its settings on records from January 2024 to June 2025. The test runs from July 2025 through the 2026 surge.</p>
     <div class="board" role="region" aria-label="Test results" tabindex="0">
       <table>
-        <thead><tr><th scope="col">&nbsp;</th><th scope="col">MODEL</th><th scope="col">PAST REPAIRS</th><th scope="col">SAME MONTHS</th></tr></thead>
+        <thead><tr><th scope="col">&nbsp;</th><th scope="col">V2 STACKED</th><th scope="col">V1 MODEL</th><th scope="col">PAST REPAIRS</th><th scope="col">SAME MONTHS</th></tr></thead>
         <tbody>
-          <tr><th scope="row">RANKING, AUC, JULY 2025 ON</th><td class="win">0.85</td><td>0.77</td><td>0.66</td></tr>
-          <tr><th scope="row">TOP 1% THAT RECORDED ONE</th><td class="win">58%</td><td>54%</td><td>48%</td></tr>
-          <tr><th scope="row">2026 SURGE, AUC</th><td class="win">0.84</td><td>0.77</td><td>0.66</td></tr>
-          <tr><th scope="row">COUNT AT THE 2026 PEAK</th><td>38% SHORT</td><td>NO COUNT</td><td>40% SHORT</td></tr>
-          <tr><th scope="row">2026 PEAK WINDOW, TOP 656 THAT RECORDED ONE</th><td class="win">535</td><td>ABOUT 499</td><td>ABOUT 482</td></tr>
+          <tr><th scope="row">RANKING, AUC, JULY 2025 ON</th><td class="win">0.874</td><td>0.847</td><td>0.772</td><td>0.656</td></tr>
+          <tr><th scope="row">F1 SCORE, JULY 2025 ON</th><td class="win">0.422</td><td>0.395</td><td>0.348</td><td>0.323</td></tr>
+          <tr><th scope="row">TOP 1% THAT RECORDED ONE</th><td class="win">61%</td><td>58%</td><td>54%</td><td>48%</td></tr>
+          <tr><th scope="row">2026 SURGE, AUC</th><td class="win">0.870</td><td>0.841</td><td>0.77</td><td>0.658</td></tr>
+          <tr><th scope="row">2026 SURGE COUNT ERROR</th><td class="win">12% SHORT (XGB 8%)</td><td>22% SHORT</td><td>NO COUNT</td><td>32% SHORT</td></tr>
+          <tr><th scope="row">STREET FLOODING MODEL, AUC</th><td class="win">0.824</td><td>-</td><td>0.741</td><td>0.620</td></tr>
+          <tr><th scope="row">WATER MAIN BREAKS MODEL, AUC</th><td class="win">0.790</td><td>-</td><td>0.646</td><td>0.540</td></tr>
         </tbody>
       </table>
     </div>
@@ -301,13 +325,14 @@ footer .gag{color:var(--cream);margin-top:1.4em}
         <li>Street segments and bus routes (OpenStreetMap)</li>
         <li>Daily weather since 2008, in 9 cells (ERA5 through Open-Meteo)</li>
         <li>Elevation (Terrain Tiles on AWS)</li>
-        <li>Newer version only: 311 complaints back to 2010, complaints about water main breaks, street flooding and clogged catch basins, DOT street opening and paving permits</li>
+        <li>v1 Enriched: 311 complaints back to 2010, DEP water main breaks, street flooding and clogged catch basins, DOT street opening and paving permits</li>
+        <li>v2 Stacked adds: DOT pavement inspection ratings (6yyb-pb25), DOT in-house resurfacing dates (ffaf-8mrv), DSNY snow plow/salt priority (sh4i-rsb8), DEP catch basins (2w2g-fk3i), NYC CSCL width/lanes/speed/elevation (inkn-q76z), DOT truck routes, bus lanes, automated traffic volume, and 311 precursor distress (cave-ins, cracked/failed roads, steel road plates)</li>
       </ul>
     </div>
     <div class="facts" aria-label="Model facts">
       <h3>Model Facts</h3>
       <p><strong>Serving size:</strong> 1 street, 90 days</p>
-      <p><strong>Parameters:</strong> 127,714 (first version), 128,930 (newer)</p>
+      <p><strong>Parameters:</strong> 199,077 x 5 Multi-Task ST-GATv2 + XGBoost v2 (132/160 features)</p>
       <p><strong>May contain:</strong> uncertainty</p>
     </div>
   </div>
@@ -360,6 +385,26 @@ footer .gag{color:var(--cream);margin-top:1.4em}
   });
   // A map that loads again starts out of full screen.
   frame.addEventListener("load", function () { document.documentElement.classList.remove("mapfull"); });
+
+  var tabs = document.querySelectorAll(".asset-tab");
+  var desc = document.getElementById("map-desc");
+  var open3d = document.getElementById("map-open-3d");
+  var open2d = document.getElementById("map-open-2d");
+  tabs.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      tabs.forEach(function (b) { b.classList.remove("active"); b.setAttribute("aria-selected", "false"); });
+      btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
+      var s = btn.getAttribute("data-scene");
+      var r = btn.getAttribute("data-report");
+      var d = btn.getAttribute("data-desc");
+      if (s && frame.getAttribute("src") !== s) { frame.setAttribute("src", s); }
+      if (open3d && s) { open3d.setAttribute("href", s); }
+      if (open2d && r) { open2d.setAttribute("href", r); }
+      if (desc && d) { desc.textContent = d; }
+    });
+  });
+
 }());
 </script>
 </body>
