@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stratum Chicago: where will the next pothole be?</title>
+<meta name="description" content="Stratum v3 ranks all 60,875 street segments of Chicago across 9 Sides and 77 Community Areas by 90-day pothole risk, debiased physical risk, and TreeSHAP drivers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Atkinson+Hyperlegible+Next:ital,wght@0,400..800;1,400..800&display=swap">
+<style>
+:root{
+  --asphalt:#0d0f13; --asphalt-2:#161a21; --line:#2b313c;
+  --cream:#f4ecd8; --ink:#14161a; --muted:#aab2bf;
+  --awning:#0e4d2c; --awning-2:#16683d; --neon:#ffd23f; --sticker:#ffd23f; --link:#8fd3ff;
+  --chi-blue:#41b6e6; --scoreboard:#0b3b22;
+}
+*{box-sizing:border-box}
+button,input,select,textarea{font-family:inherit}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--asphalt);color:var(--cream);
+  font:17px/1.6 "Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--link)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--sticker);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:0;background:var(--sticker);color:var(--ink);padding:.6rem 1rem;z-index:10}
+.skip:focus{left:0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+p{margin:0 0 1em}
+h1,h2,h3{line-height:1.15;margin:0 0 .5em}
+h2{font-size:clamp(1.5rem,3.2vw,2.1rem)}
+section{padding:56px 0;border-top:1px solid var(--line)}
+.kicker{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--sticker);margin:0 0 .6rem;font-weight:700}
+
+/* awning: Wrigley Field outfield green & Chicago street-sign stripes */
+.awning{background:repeating-linear-gradient(90deg,var(--awning) 0 56px,var(--awning-2) 56px 112px);
+  border-bottom:6px solid #072a18;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.awning .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.12em;color:#fff;font-size:1.15rem;text-decoration:none}
+.brand small{display:block;font-weight:600;letter-spacing:.16em;font-size:.68rem;color:#e6f5ec}
+.nav{display:flex;gap:18px;flex-wrap:wrap}
+.nav a{color:#fff;text-decoration:none;font-weight:700;font-size:.95rem;border-bottom:2px solid transparent}
+.nav a:hover{border-bottom-color:#fff}
+
+/* hero */
+.hero{padding:56px 0 36px;border-top:0}
+.hero h1{font-size:clamp(2.2rem,6vw,4.1rem);letter-spacing:-.02em;max-width:15ch}
+.hero .lede{font-size:1.2rem;max-width:64ch}
+.neon{display:inline-block;font-weight:800;letter-spacing:.2em;color:var(--neon);border:2px solid var(--neon);border-radius:10px;
+  padding:.15em .7em;text-shadow:0 0 12px rgba(56,214,255,.7);box-shadow:0 0 18px rgba(56,214,255,.32), inset 0 0 12px rgba(56,214,255,.22);margin-bottom:18px;font-size:.95rem}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.btn{display:inline-block;background:var(--sticker);color:var(--ink);font-weight:800;text-decoration:none;padding:.8rem 1.1rem;border-radius:8px;
+  border:2px solid #111;box-shadow:3px 3px 0 #000}
+.btn.alt{background:transparent;color:var(--cream);border-color:var(--cream);box-shadow:none}
+.btn:hover{transform:translateY(-1px)}
+
+/* map */
+.mapcard{background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.mapcard iframe{display:block;width:100%;height:min(78vh,760px);min-height:460px;border:0;background:#05070a}
+.mapfull,.mapfull body{overflow:hidden}
+.mapfull .mapcard{overflow:visible}
+.mapfull .mapcard iframe{position:fixed;inset:0;z-index:1000;width:100%;height:100%;min-height:0}
+.mapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--asphalt-2);border-top:1px solid var(--line)}
+.mapbar p{margin:0;color:var(--muted);font-size:.9rem;max-width:62ch}
+.note{background:#122033;border:1px solid #2b5485;border-left:6px solid var(--neon);color:#e4f3ff;padding:14px 16px;border-radius:8px;margin:18px 0 0}
+.note strong{color:#fff}
+
+/* 9 Chicago Side street-sign blades */
+.blades{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:24px}
+.blade{border-radius:10px;padding:16px 18px;border:3px solid currentColor;position:relative}
+.blade .swatch{position:absolute;top:14px;right:14px;width:14px;height:14px;border-radius:50%;border:2px solid currentColor}
+.blade h3{font-size:1.3rem;letter-spacing:.05em;text-transform:uppercase;margin:0 24px .25rem 0}
+.blade .hoods{font-size:.86rem;opacity:.9;margin:0 0 .65rem;line-height:1.35}
+.blade dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:.96rem}
+.blade dt{opacity:.92}
+.blade dd{margin:0;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.blade .top{margin:.7rem 0 0;font-size:.96rem}
+.blade .small{font-size:.86rem;margin:.5rem 0 0}
+.blade a{color:inherit;font-weight:800}
+
+/* Wrigley Field manual scoreboard */
+.board{background:var(--scoreboard);border:10px solid #1d2b22;border-radius:8px;padding:18px;overflow-x:auto;
+  box-shadow:inset 0 0 0 2px rgba(244,236,216,.28),0 16px 40px rgba(0,0,0,.45);
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 2px,transparent 2px 14px)}
+.board table{border-collapse:collapse;width:100%;min-width:560px;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;letter-spacing:.05em;color:#fff}
+.board th,.board td{padding:.55rem .6rem;text-align:right;border-bottom:1px dashed rgba(244,236,216,.25);font-size:.95rem}
+.board th:first-child,.board td:first-child{text-align:left}
+.board thead th{color:var(--sticker);font-size:.85rem}
+.board td.win{color:#9dffbe;font-weight:800}
+.cap{color:var(--muted);font-size:.9rem;margin:.7rem 0 1.2rem}
+
+.paper{background:var(--cream);color:var(--ink);border-radius:4px;padding:22px 24px;box-shadow:0 12px 30px rgba(0,0,0,.45);position:relative}
+.paper a{color:#0a3f8f}
+.paper.taped::before,.paper.taped::after{content:"";position:absolute;top:-12px;width:90px;height:26px;background:rgba(255,236,160,.85);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.paper.taped::before{left:18px;transform:rotate(-4deg)}
+.paper.taped::after{right:18px;transform:rotate(3deg)}
+.receipt{max-width:560px;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.95rem;border-bottom:3px dashed #8a8473}
+.receipt p{border-bottom:1px dashed #b9b29c;padding-bottom:.8em}
+.receipt p:last-child{border-bottom:0;margin-bottom:0}
+.dibs{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:26px}
+.dibs svg{width:155px;height:auto;flex:none}
+.bubble{background:var(--cream);color:var(--ink);padding:10px 14px;border-radius:12px;font-weight:700;max-width:30ch;position:relative;margin-bottom:30px}
+.bubble::after{content:"";position:absolute;left:-10px;bottom:12px;border:10px solid transparent;border-right-color:var(--cream);border-left:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:28px;align-items:start}
+ul.src{padding-left:1.1rem;margin:0}
+ul.src li{margin:.25rem 0}
+.facts{border:3px solid #111;padding:12px 14px;margin-top:16px;max-width:380px;background:#fff;color:#111}
+.facts h3{font-size:1.4rem;border-bottom:8px solid #111;padding-bottom:4px;margin-bottom:6px}
+.facts p{margin:0;border-bottom:1px solid #111;padding:4px 0}
+.facts p:last-child{border-bottom:0}
+footer{border-top:1px solid var(--line);padding:36px 0 60px;color:var(--muted);font-size:.9rem}
+footer p{margin:0 0 .6em}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn:hover{transform:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="awning">
+  <div class="wrap">
+    <a class="brand" href="./">STRATUM CHICAGO<small>WRIGLEY TO PULLMAN · ALL 9 SIDES &amp; 77 COMMUNITY AREAS</small></a>
+    <nav class="nav" aria-label="Page">
+      <a href="#map">3D map</a>
+      <a href="#sides">9 Sides</a>
+      <a href="#menu">Scoreboard</a>
+      <a href="../">NYC site</a>
+      <a href="../how-it-works/#chicago">How it works</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div class="neon" aria-hidden="true">PLAY BALL · CHICAGO V3</div>
+    <h1>Where will Chicago's next pothole be?</h1>
+    <p class="lede">Stratum v3 ranks all <strong>60,875 street segments</strong> of Chicago across all 9 Sides and 77 Community Areas using 16 years of public CDOT, 311, CTA, DOB, and ERA5 weather records plus localized <strong>Google TimesFM 2.5</strong> forecasts. Same architecture as New York City, zero code forks: <strong>0.903 test AUC</strong> and <strong>+3.8%</strong> winter surge count error.</p>
+    <div class="btns">
+      <a class="btn" href="#map">Explore the 3D Chicago map</a>
+      <a class="btn alt" href="#sides">Jump to your Side</a>
+      <a class="btn alt" href="../">Switch to NYC</a>
+    </div>
+  </div>
+</section>
+
+<section id="map">
+  <div class="wrap">
+    <p class="kicker">This winter, styled by Chicago Side</p>
+    <h2>The 3D map: 9 Sides, 77 Community Areas</h2>
+    <p>Forecast for December 7, 2026 to March 6, 2027 (<strong>8,134</strong> expected CDOT work orders, <strong>8,251</strong> debiased physical failures, <strong>12,823</strong> flagged segments). Click any of the 9 street-sign blades on the left pole inside the map to switch themes and fly straight to that Side of Chicago.</p>
+    <div class="mapcard">
+      <iframe id="stratum-frame" src="../chicago_potholes_v3_2026-12-07_3d.html" title="Stratum v3 3D map of Chicago streets by risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
+      <div class="mapbar">
+        <p>Each Side wears its own civic palette drawn from Chicago street signs, neighbourhoods, and CTA L lines. Switch between Expected Work Orders, Hidden Physical Risk, and Under-Reporting Gap, or click any street for its TreeSHAP drivers and 30d/90d/365d survival curve.</p>
+        <div class="btns" style="margin:0">
+          <a class="btn" href="../chicago_potholes_v3_2026-12-07_3d.html">Open full-screen 3D map</a>
+          <a class="btn alt" href="https://huggingface.co/whowhatwherewhyhow/stratum-chicago">Unified Chicago model</a>
+        </div>
+      </div>
+    </div>
+    <p class="note"><strong>Chicago cold-patch trap (Pearlian causal audit).</strong> Across 86,729 patched un-restored Chicago block-years, <strong>47.0%</strong> fail again within 90 days and <strong>70.7%</strong> fail again within 1 year (averaging 7.30 additional failures over 3 years). Narrow utility-trench restorations cut annual failures by 7.4% (<code>t = -6.64</code>), compared to -54.6% for full curb-to-curb arterial milling in NYC.</p>
+  </div>
+</section>
+
+<section id="sides">
+  <div class="wrap">
+    <p class="kicker">Neighborhood sign blades</p>
+    <h2>All 9 Sides of Chicago</h2>
+    <p>Just like New York's 1960s borough street signs, each of Chicago's nine Sides wears a civic colour pair drawn from its landmarks, street signs, and CTA L lines. Click <em>Open in 3D</em> on any Side to fly the camera straight there in its own colours.</p>
+    <div class="blades">
+      <article class="blade" style="background:#F2F7FB;color:#0B2E59;border-color:#0B2E59">
+        <span class="swatch" style="background:#0062B8" aria-hidden="true"></span>
+        <h3>Central</h3>
+        <p class="hoods">The Loop, Near North Side, Near South Side</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>923</dd><dt>Expected orders / physical</dt><dd>584 / 600</dd><dt>Street segments</dt><dd>2,885</dd></dl>
+        <p class="top">Top of the list: <strong>South DuSable Lake Shore Drive</strong> (Loop, city rank 34)</p>
+        <p class="small">Chicago flag ice-white & lake navy. <a href="../chicago_potholes_v3_2026-12-07_3d.html#central">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#0E4D2C;color:#FFFFFF;border-color:#FFFFFF">
+        <span class="swatch" style="background:#FFD23F" aria-hidden="true"></span>
+        <h3>North Side</h3>
+        <p class="hoods">Wrigleyville, Lake View, Lincoln Park, Logan Square, North Center, Avondale</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,239</dd><dt>Expected orders / physical</dt><dd>757 / 762</dd><dt>Street segments</dt><dd>3,270</dd></dl>
+        <p class="top">Top of the list: <strong>West Diversey Parkway</strong> (Lake View, city rank 4)</p>
+        <p class="small">Wrigley Field outfield ivy & manual scoreboard green. <a href="../chicago_potholes_v3_2026-12-07_3d.html#north-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#3B1D6B;color:#FFFFFF;border-color:#FFFFFF">
+        <span class="swatch" style="background:#38D6FF" aria-hidden="true"></span>
+        <h3>Far North Side</h3>
+        <p class="hoods">Rogers Park, Uptown, Edgewater, Lincoln Square, West Ridge, Edison Park</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,975</dd><dt>Expected orders / physical</dt><dd>1,226 / 1,245</dd><dt>Street segments</dt><dd>12,797</dd></dl>
+        <p class="top">Top of the list: <strong>West Albion Avenue</strong> (West Ridge, city rank 5)</p>
+        <p class="small">CTA Purple Express & lakefront cyan. <a href="../chicago_potholes_v3_2026-12-07_3d.html#far-north-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#005696;color:#FFFFFF;border-color:#FFFFFF">
+        <span class="swatch" style="background:#FFD23F" aria-hidden="true"></span>
+        <h3>Northwest Side</h3>
+        <p class="hoods">Irving Park, Portage Park, Dunning, Belmont Cragin, Hermosa, Montclare</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,045</dd><dt>Expected orders / physical</dt><dd>674 / 687</dd><dt>Street segments</dt><dd>2,977</dd></dl>
+        <p class="top">Top of the list: <strong>North California Avenue</strong> (Irving Park, city rank 1)</p>
+        <p class="small">O'Hare Blue Line cobalt & white. <a href="../chicago_potholes_v3_2026-12-07_3d.html#northwest-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#4A2511;color:#FFF6E8;border-color:#FFF6E8">
+        <span class="swatch" style="background:#FF9F1C" aria-hidden="true"></span>
+        <h3>West Side</h3>
+        <p class="hoods">West Town, Humboldt Park, Pilsen, South Lawndale, Austin, Garfield Park</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>2,077</dd><dt>Expected orders / physical</dt><dd>1,376 / 1,398</dd><dt>Street segments</dt><dd>10,592</dd></dl>
+        <p class="top">Top of the list: <strong>West 30th Street</strong> (South Lawndale, city rank 19)</p>
+        <p class="small">Pilsen & West Side brick bronze. <a href="../chicago_potholes_v3_2026-12-07_3d.html#west-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#0D0F13;color:#FFFFFF;border-color:#FFFFFF">
+        <span class="swatch" style="background:#FF8C1A" aria-hidden="true"></span>
+        <h3>South Side</h3>
+        <p class="hoods">Hyde Park, Bronzeville, Bridgeport, South Shore, Kenwood, Woodlawn</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,150</dd><dt>Expected orders / physical</dt><dd>747 / 757</dd><dt>Street segments</dt><dd>4,009</dd></dl>
+        <p class="top">Top of the list: <strong>East 77th Street</strong> (South Shore, city rank 32)</p>
+        <p class="small">Classic South Side black & white. <a href="../chicago_potholes_v3_2026-12-07_3d.html#south-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#F5B800;color:#111111;border-color:#111111">
+        <span class="swatch" style="background:#5B00E6" aria-hidden="true"></span>
+        <h3>Southwest Side</h3>
+        <p class="hoods">Garfield Ridge, Brighton Park, McKinley Park, Gage Park, West Elsdon</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,944</dd><dt>Expected orders / physical</dt><dd>1,193 / 1,204</dd><dt>Street segments</dt><dd>11,637</dd></dl>
+        <p class="top">Top of the list: <strong>West 57th Street</strong> (West Elsdon, city rank 58)</p>
+        <p class="small">Midway Orange Line gold & charcoal. <a href="../chicago_potholes_v3_2026-12-07_3d.html#southwest-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#182A36;color:#F4ECD8;border-color:#F4ECD8">
+        <span class="swatch" style="background:#3CE2B5" aria-hidden="true"></span>
+        <h3>Far Southeast Side</h3>
+        <p class="hoods">Pullman, South Chicago, Chatham, Calumet Heights, Hegewisch, East Side</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>990</dd><dt>Expected orders / physical</dt><dd>642 / 651</dd><dt>Street segments</dt><dd>3,876</dd></dl>
+        <p class="top">Top of the list: <strong>East 82nd Street</strong> (South Chicago, city rank 15)</p>
+        <p class="small">Pullman railcar steel slate & mint. <a href="../chicago_potholes_v3_2026-12-07_3d.html#far-southeast-side">Open in 3D</a></p>
+      </article>
+      <article class="blade" style="background:#F4F0E4;color:#134E2E;border-color:#134E2E">
+        <span class="swatch" style="background:#005BB5" aria-hidden="true"></span>
+        <h3>Far Southwest Side</h3>
+        <p class="hoods">Beverly, Ashburn, Morgan Park, Roseland, Mount Greenwood, Auburn Gresham</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,480</dd><dt>Expected orders / physical</dt><dd>935 / 948</dd><dt>Street segments</dt><dd>8,832</dd></dl>
+        <p class="top">Top of the list: <strong>West 83rd Street</strong> (Ashburn, city rank 2)</p>
+        <p class="small">Historic bungalow cream & park green. <a href="../chicago_potholes_v3_2026-12-07_3d.html#far-southwest-side">Open in 3D</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div class="paper taped">
+      <p>New York proved the model on five boroughs, so the obvious question was whether it actually travels to a city with real Midwest lake-effect freeze-thaw. Chicago has 60,875 street segments, 77 Community Areas, and 16 years of public CDOT patching logs.</p>
+      <p style="margin:0">Same Stratum v3 code, zero forks: 0.903 test AUC, +3.8% surge error, and a 70.7% one-year repeat failure rate on cold-patched blocks. If you are reading this at City Hall or CDOT, hello.</p>
+    </div>
+    <div>
+      <div class="dibs">
+        <svg viewBox="0 0 160 130" role="img" aria-label="A vintage Chicago winter dibs folding lawn chair sitting in a shoveled parking spot">
+          <ellipse cx="80" cy="118" rx="58" ry="8" fill="#2b313c"/>
+          <path d="M22 114c12-10 26-14 40-8 14-8 34-8 48 0 12-5 24-2 30 8z" fill="#e6f0f8" opacity=".88"/>
+          <g stroke="#d9dde4" stroke-width="4" stroke-linecap="round" fill="none">
+            <path d="M54 114l10-42h40l8 42"/>
+            <path d="M62 72l-4-36h44l-2 36"/>
+          </g>
+          <rect x="61" y="40" width="38" height="28" rx="2" fill="#0e4d2c"/>
+          <g stroke="#ffd23f" stroke-width="3"><path d="M61 48h38M61 56h38M61 64h38"/></g>
+          <rect x="59" y="72" width="44" height="10" rx="2" fill="#0e4d2c"/>
+          <rect x="63" y="47" width="34" height="14" rx="2" fill="#f4ecd8"/>
+          <text x="80" y="57" font-size="9.5" font-weight="800" text-anchor="middle" fill="#14161a" font-family="system-ui,sans-serif">DIBS</text>
+          <polygon points="122,113 130,86 138,113" fill="#ff8c1a"/>
+          <rect x="125" y="96" width="10" height="4" fill="#fff"/>
+          <rect x="120" y="112" width="20" height="4" rx="1" fill="#ff8c1a"/>
+        </svg>
+        <p class="bubble">Dibs. The lawn chair is not in the training data.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="menu">
+  <div class="wrap">
+    <p class="kicker">Center-field scoreboard</p>
+    <h2>How Chicago v3 tested</h2>
+    <p>Strict temporal holdout: fitted on records through 2023, calibrated on 2024 to early 2025, tested out-of-sample on July 2025 through July 2026 (13 rolling windows across all 60,875 segments).</p>
+    <div class="board" role="region" aria-label="Chicago test results" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">&nbsp;</th><th scope="col">MULTI-AGENCY V3</th><th scope="col">ZERO-CONFIG V3</th><th scope="col">2-YR HISTORY</th><th scope="col">SAME MONTHS</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">TEST AUC (OUT-OF-SAMPLE)</th><td class="win">0.903</td><td>0.898</td><td>0.840</td><td>0.737</td></tr>
+          <tr><th scope="row">F1 SCORE</th><td class="win">0.559</td><td>0.626</td><td>-</td><td>-</td></tr>
+          <tr><th scope="row">TOP 50 PRECISION (P@50)</th><td class="win">92.5%</td><td>93.3%</td><td>-</td><td>-</td></tr>
+          <tr><th scope="row">TOP 1% PRECISION (P@1%)</th><td class="win">82.3%</td><td>86.4%</td><td>-</td><td>-</td></tr>
+          <tr><th scope="row">WINTER SURGE COUNT ERROR</th><td class="win">+3.8%</td><td>-3.5%</td><td>NO COUNT</td><td>-</td></tr>
+          <tr><th scope="row">NYC -&gt; CHICAGO 12-MO TRANSFER</th><td class="win">0.894 (+0.0074)</td><td>0.886 SCRATCH</td><td>-</td><td>-</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">Multi-Agency v3 tested 2025-07 to 2026-07 (paired DeLong p &lt; 1e-300 vs 2-year history). Zero-Config single-feed proof tested 2017-07 to 2018-09 on legacy CDOT feed 7as2-ds3y. All metrics are author-reported from disk-verified runs.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div>
+      <p class="kicker">Ingredients</p>
+      <h2>What Chicago v3 reads</h2>
+      <p>100% public municipal records, OpenStreetMap road geometry, and ERA5 weather reanalysis across 60,875 segments and 249,760 6-D attributed edges:</p>
+      <ul class="src">
+        <li>CDOT Potholes Patched 2011 to 2026 (<code>7as2-ds3y</code>, <code>wqdh-9gek</code>)</li>
+        <li>Chicago 311 Service Requests (<code>v6vf-nfxy</code>: pothole complaints, water on street, sewer drainage, water main leaks, cave-ins, forestry, and monthly non-pothole reporting propensity)</li>
+        <li>CDOT Public-Way Street Openings &amp; Restorations (<code>pubx-yq2d</code>)</li>
+        <li>Chicago Department of Buildings Permits (<code>ydr8-5enu</code>)</li>
+        <li>CTA Bus Stops &amp; Ridership (<code>mq3i-nnqe</code>), CDOT Traffic Volume &amp; Winter Snow Routes (<code>gc7y-n4xa</code>, <code>pfsx-4n4m</code>, <code>mcad-r2g5</code>)</li>
+        <li>77 Official Chicago Community Areas &amp; 2020 Census Population</li>
+        <li>Daily ERA5 weather since 2009 (Open-Meteo) &amp; localized causal <strong>Google TimesFM 2.5</strong> (<code>google/timesfm-2.5-200m-pytorch</code>) forecasts across 68,775 weekly series</li>
+      </ul>
+    </div>
+    <div class="facts" aria-label="Chicago model facts">
+      <h3>Model Facts (Chicago)</h3>
+      <p><strong>Serving size:</strong> 1 street, 90 days (60,875 segments)</p>
+      <p><strong>Unified checkpoint:</strong> <code>stratum_chicago_v3_unified.pt</code> (21.1 MB)</p>
+      <p><strong>Joint hazards:</strong> Potholes, street flooding, water main breaks, CDOT crew orders</p>
+      <p><strong>Architecture:</strong> 5-seed StratumNetV3 + XGBoost + LightGBM + CatBoost + Google TimesFM 2.5 (186/214 features)</p>
+      <p><strong>May contain:</strong> lake-effect freeze-thaw and winter dibs</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div>
+      <p class="kicker">Fine print</p>
+      <h2>What the rank does not say</h2>
+      <div class="paper receipt">
+        <p>Labels are CDOT repair records, not every physical pothole. Use Hidden Physical Risk and Under-Reporting Gap to inspect quieter blocks.</p>
+        <p>2D GPS snapping near viaducts and expressways can still spill across grades (Chicago spatial placebo r = 0.7255).</p>
+        <p>The rank is for inspection and routing. It does not say a pothole exists today.</p>
+      </div>
+    </div>
+    <div>
+      <p class="kicker">Transfer proof</p>
+      <h2>NYC physics travels to Chicago</h2>
+      <p>When Chicago training history is cut to just 12 months, warm-starting <code>StratumNetV3</code> from NYC's pretrained physical backbone (59 transferred temporal and graph tensors) lifts out-of-sample Chicago AUC from <strong>0.886</strong> to <strong>0.894 (+0.0074)</strong>.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Independent project. Not affiliated with or endorsed by the City of Chicago, the City of New York, or any of their agencies.</p>
+    <p><a href="../">Back to NYC Stratum</a> · <a href="../how-it-works/#chicago">Technical deep dive</a> · <a href="https://github.com/gmrmk/stratum">github.com/gmrmk/stratum</a> · <a href="https://huggingface.co/whowhatwherewhyhow/stratum-chicago">Hugging Face checkpoint</a></p>
+    <p><a href="https://www.openstreetmap.org/copyright">Street map data © OpenStreetMap contributors, ODbL 1.0.</a> Weather: <a href="https://open-meteo.com/">Open-Meteo.com</a> (ERA5, CC BY 4.0). Municipal feeds: <a href="https://data.cityofchicago.org/">Chicago Data Portal</a>. Time-series foundation model: <a href="https://huggingface.co/google/timesfm-2.5-200m-pytorch">Google TimesFM 2.5</a> (<code>google/timesfm-2.5-200m-pytorch</code>). Built with Claude Code.</p>
+  </div>
+</footer>
+<script>
+(function () {
+  var frame = document.querySelector(".mapcard iframe");
+  if (!frame) { return; }
+  window.addEventListener("message", function (event) {
+    if (event.source !== frame.contentWindow || event.origin !== window.location.origin) { return; }
+    var data = event.data;
+    if (!data || data.stratum !== "full") { return; }
+    document.documentElement.classList.toggle("mapfull", data.on === true);
+  });
+  frame.addEventListener("load", function () { document.documentElement.classList.remove("mapfull"); });
+}());
+</script>
+</body>
+</html>
