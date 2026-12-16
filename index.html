@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stratum: where will the next pothole be?</title>
-<meta name="description" content="Stratum ranks all 65,615 street segments of New York City by the chance that a pothole there is reported in the next 90 days, then fixed. 3D map by borough, ranked street report and a technical deep dive.">
+<meta name="description" content="Stratum v3 ranks 65,615 NYC street segments and 60,875 Chicago street segments by 90-day pothole risk, reporting-bias-decomposed physical risk, and multi-hazard stress. 3D maps, TreeSHAP drivers, causal audit, and technical deep dive.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Atkinson+Hyperlegible+Next:ital,wght@0,400..800;1,400..800&display=swap">
 <style>
 :root{
   --asphalt:#0d0f13; --asphalt-2:#161a21; --line:#2b313c;
@@ -12,9 +15,10 @@
   --awning:#17643f; --awning-2:#1f7a4d; --neon:#ff5c7a; --sticker:#ffd23f; --link:#8fd3ff;
 }
 *{box-sizing:border-box}
+button,input,select,textarea{font-family:inherit}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--asphalt);color:var(--cream);
-  font:17px/1.6 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  font:17px/1.6 "Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 a{color:var(--link)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--sticker);outline-offset:3px;border-radius:4px}
 .skip{position:absolute;left:-999px;top:0;background:var(--sticker);color:var(--ink);padding:.6rem 1rem;z-index:10}
@@ -83,6 +87,7 @@ section{padding:56px 0;border-top:1px solid var(--line)}
 .b-qn{background:#fff;color:#0a3f8f}
 .b-bx{background:#0a3f8f;color:#fff}
 .b-si{background:#0b0b0b;color:#ffd23f}
+.b-chi{background:#12263a;color:#e6f4ff}
 
 /* menu board */
 .board{background:#0a0a0a;border:10px solid #2a2a2a;border-radius:8px;padding:18px;overflow-x:auto;
@@ -143,7 +148,7 @@ footer .gag{color:var(--cream);margin-top:1.4em}
 
 <header class="awning">
   <div class="wrap">
-    <div class="brand">STRATUM DELI GROCERY<small>POTHOLE FORECASTS · ALL 5 BOROUGHS</small></div>
+    <div class="brand">STRATUM DELI GROCERY<small>STRATUM V3 · NYC &amp; CHICAGO</small></div>
     <nav class="nav" aria-label="Page">
       <a href="#map">3D map</a>
       <a href="nyc_risk_2026-12-07.html">Ranked street report</a>
@@ -170,66 +175,80 @@ footer .gag{color:var(--cream);margin-top:1.4em}
 
 <section id="map">
   <div class="wrap">
-    <p class="kicker">This winter, by borough</p>
-    <h2>The 3D map: every street, ranked</h2>
-    <p>Forecasts for December 7, 2026 to March 6, 2027 across all 65,615 NYC street segments. The pothole map now runs <strong>Stratum v2 Stacked</strong> (5-seed Multi-Task ST-GATv2 + XGBoost v2 on 132/160 public-data features, <strong>0.874 backtest AUC</strong>, 4,828 expected streets, 6,214 flagged). Switch tabs below to inspect the trained 90-day <strong>Street Flooding</strong> (0.824 AUC) and <strong>Water Main Breaks</strong> (0.790 AUC) models.</p>
+    <p class="kicker">This winter, by city and borough</p>
+    <h2>The 3D map: every street, ranked (Stratum v3)</h2>
+    <p>Forecasts for December 7, 2026 to March 6, 2027 across <strong>65,615 NYC street segments</strong> and <strong>60,875 Chicago street segments</strong>. <strong>Stratum v3</strong> combines a 4-family ensemble (5-seed edge-attributed <code>StratumNetV3</code> + full-data XGBoost + LightGBM + CatBoost) with localized causal <strong>Google TimesFM 2.5</strong> supernode forecasts, 30d/90d/365d survival curves, Split Conformal 80% bounds, exact TreeSHAP physical drivers, and two-tower reporting-bias decomposition (<code>P_obs = P_phys * p_rep</code>). Switch tabs below to inspect NYC v3, Chicago v3, Street Flooding, and Water Main Breaks.</p>
     <div class="asset-tabs" role="tablist" aria-label="Infrastructure forecast layer">
       <button type="button" class="asset-tab active" role="tab" aria-selected="true"
         data-scene="nyc_risk_2026-12-07_3d.html"
         data-report="nyc_risk_2026-12-07.html"
-        data-desc="Stratum v2 Stacked pothole forecast (2026-12-07 to 2027-03-06, 4,828 expected, 6,214 flagged; includes 2-year DEP sewer and water blockage toggle).">Potholes (v2 Stacked, AUC 0.874)</button>
+        data-report-label="Open the NYC 2D street report"
+        data-desc="Stratum v3 NYC pothole forecast (2026-12-07 to 2027-03-06, 0.876 backtest AUC, 5-for-5 rolling origin wins 2017-2025; 4,950 expected work orders vs 6,911 debiased physical risk, +1,961 unreported gap, 6,694 flagged). Toggle Expected Work Orders, Hidden Physical Risk, and Under-Reporting Gap inside the 3D map.">NYC Potholes (v3, AUC 0.876)</button>
+      <button type="button" class="asset-tab" role="tab" aria-selected="false"
+        data-scene="chicago_potholes_v3_2026-12-07_3d.html"
+        data-report="how-it-works/#chicago"
+        data-report-label="Read the Chicago v3 benchmark"
+        data-desc="Stratum v3 Chicago multi-agency pothole forecast across 60,875 segments and 77 Community Areas (2026-12-07 to 2027-03-06, 0.903 test AUC, +0.063 over 2-yr history, +3.8% surge count error; 8,134 expected work orders, 8,251 debiased physical risk, 12,823 flagged). Includes equity toggles and TreeSHAP drivers.">Chicago Potholes (v3, AUC 0.903)</button>
       <button type="button" class="asset-tab" role="tab" aria-selected="false"
         data-scene="nyc_flooding_2026-12-07_3d.html"
         data-report="nyc_flooding_2026-12-07.html"
-        data-desc="Street flooding and clogged catch basin 90-day forecast (5-seed ST-GAT, AUC 0.824, P@50 0.925, 3,227 expected, 4,880 flagged).">Street Flooding (AUC 0.824)</button>
+        data-report-label="Open the flooding ranked report"
+        data-desc="NYC street flooding and clogged catch basin 90-day forecast (5-seed ST-GAT, AUC 0.824, P@50 0.925, 3,227 expected, 4,880 flagged).">NYC Street Flooding (AUC 0.824)</button>
       <button type="button" class="asset-tab" role="tab" aria-selected="false"
         data-scene="nyc_water_mains_2026-12-07_3d.html"
         data-report="nyc_water_mains_2026-12-07.html"
-        data-desc="Water main break 90-day forecast (5-seed ST-GAT, AUC 0.790, 1,970 expected, 4,624 flagged).">Water Main Breaks (AUC 0.790)</button>
+        data-report-label="Open the water main ranked report"
+        data-desc="NYC water main break 90-day forecast (5-seed ST-GAT, AUC 0.790, 1,970 expected, 4,624 flagged).">NYC Water Main Breaks (AUC 0.790)</button>
     </div>
     <div class="mapcard">
-      <iframe id="stratum-frame" src="nyc_risk_2026-12-07_3d.html" title="Stratum 3D map of New York City streets by risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
+      <iframe id="stratum-frame" src="nyc_risk_2026-12-07_3d.html" title="Stratum v3 3D map of city streets by risk, winter 2026 to 2027" loading="lazy" allow="fullscreen"></iframe>
       <div class="mapbar">
-        <p id="map-desc">Stratum v2 Stacked pothole forecast (2026-12-07 to 2027-03-06, 4,828 expected, 6,214 flagged; includes 2-year DEP sewer and water blockage toggle).</p>
+        <p id="map-desc">Stratum v3 NYC pothole forecast (2026-12-07 to 2027-03-06, 0.876 backtest AUC, 5-for-5 rolling origin wins 2017-2025; 4,950 expected work orders vs 6,911 debiased physical risk, +1,961 unreported gap, 6,694 flagged). Toggle Expected Work Orders, Hidden Physical Risk, and Under-Reporting Gap inside the 3D map.</p>
         <div class="btns" style="margin:0">
           <a id="map-open-3d" class="btn" href="nyc_risk_2026-12-07_3d.html">Open the full 3D map</a>
-          <a id="map-open-2d" class="btn alt" href="nyc_risk_2026-12-07.html">Open the ranked street report</a>
+          <a id="map-open-2d" class="btn alt" href="nyc_risk_2026-12-07.html">Open the NYC 2D street report</a>
         </div>
       </div>
     </div>
-    <p class="note"><strong>Calibrated counts + independent check.</strong> Stratum v2 Stacked expects 4,828 pothole streets citywide (6,214 flagged), agreeing closely with an independent TimesFM 2.5 macro guardrail (4,542 expected; 80% interval 2,870 to 7,120). Every street also shows its 2-year DEP sewer and water blockage history via the <em>Sewer &amp; water</em> switch.</p>
+    <p class="note"><strong>Silence is not smooth asphalt.</strong> Inside both the NYC and Chicago v3 3D maps, switch between <em>Expected Work Orders</em> (<code>P_obs</code>), <em>Hidden Physical Risk</em> (<code>P_phys</code>), and <em>Under-Reporting Gap</em> (<code>P_phys - P_obs</code>) to see where low-311 neighborhoods carry +1,961 unreported NYC physical failures. Click any street to inspect its 30d/90d/365d survival curve, 80% conformal interval, exact TreeSHAP physical drivers, and localized <strong>Google TimesFM 2.5</strong> corridor/neighborhood signal.</p>
 
     <div class="blades">
       <article class="blade b-qn">
         <h3>Queens</h3>
-        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>2,449</dd><dt>Expected streets (v2 Stacked)</dt><dd>1,770</dd><dt>Street segments</dt><dd>22,669</dd></dl>
-        <p class="top">Top of the list: <strong>Liberty Avenue</strong>, city rank 2</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>2,714</dd><dt>Expected orders / physical</dt><dd>1,842 / 2,630</dd><dt>Street segments</dt><dd>22,669</dd></dl>
+        <p class="top">Top of the list: <strong>Lefferts Boulevard</strong>, city rank 2</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#queens">Open in 3D</a></p>
       </article>
       <article class="blade b-bk">
         <h3>Brooklyn</h3>
-        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>1,557</dd><dt>Expected streets (v2 Stacked)</dt><dd>1,190</dd><dt>Street segments</dt><dd>14,739</dd></dl>
+        <dl><dt>Flagged streets (v3)</dt><dd>1,706</dd><dt>Expected orders / physical</dt><dd>1,234 / 1,698</dd><dt>Street segments</dt><dd>14,739</dd></dl>
         <p class="top">Top of the list: <strong>Gowanus Expressway</strong>, city rank 1</p>
-        <p class="small">The Gowanus Expressway is elevated. A flat map cannot tell its repairs from the street below.</p>
+        <p class="small">Elevated segments now carry 3D grade-separated edge features (0.928 elevated AUC vs 0.870 ground AUC).</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#brooklyn">Open in 3D</a></p>
       </article>
       <article class="blade b-man">
         <h3>Manhattan</h3>
-        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>807</dd><dt>Expected streets (v2 Stacked)</dt><dd>672</dd><dt>Street segments</dt><dd>9,278</dd></dl>
-        <p class="top">Top of the list: <strong>Frederick Douglass Boulevard</strong>, city rank 24</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>809</dd><dt>Expected orders / physical</dt><dd>654 / 956</dd><dt>Street segments</dt><dd>9,278</dd></dl>
+        <p class="top">Top of the list: <strong>Frederick Douglass Boulevard</strong>, city rank 42</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#manhattan">Open in 3D</a></p>
       </article>
       <article class="blade b-bx">
         <h3>Bronx</h3>
-        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>729</dd><dt>Expected streets (v2 Stacked)</dt><dd>642</dd><dt>Street segments</dt><dd>10,406</dd></dl>
-        <p class="top">Top of the list: <strong>City Island Avenue</strong>, city rank 6</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>767</dd><dt>Expected orders / physical</dt><dd>647 / 914</dd><dt>Street segments</dt><dd>10,406</dd></dl>
+        <p class="top">Top of the list: <strong>City Island Avenue</strong>, city rank 26</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#bronx">Open in 3D</a></p>
       </article>
       <article class="blade b-si">
         <h3>Staten Island</h3>
-        <dl><dt>Flagged streets (over v2 threshold)</dt><dd>672</dd><dt>Expected streets (v2 Stacked)</dt><dd>554</dd><dt>Street segments</dt><dd>8,523</dd></dl>
-        <p class="top">Top of the list: <strong>Ocean Terrace</strong>, city rank 5</p>
+        <dl><dt>Flagged streets (v3)</dt><dd>698</dd><dt>Expected orders / physical</dt><dd>572 / 713</dd><dt>Street segments</dt><dd>8,523</dd></dl>
+        <p class="top">Top of the list: <strong>Ocean Terrace</strong>, city rank 7</p>
         <p class="small"><a href="nyc_risk_2026-12-07_3d.html#staten-island">Open in 3D</a></p>
+      </article>
+      <article class="blade b-chi">
+        <h3>Chicago</h3>
+        <dl><dt>Flagged streets (v3)</dt><dd>12,823</dd><dt>Expected orders / physical</dt><dd>8,134 / 8,251</dd><dt>Street segments</dt><dd>60,875</dd></dl>
+        <p class="top">Top of the list: <strong>North California Avenue</strong>, city rank 1</p>
+        <p class="small">Second-city proof across 77 Community Areas: 0.903 test AUC (+3.8% surge error). <a href="chicago_potholes_v3_2026-12-07_3d.html">Open in 3D</a></p>
       </article>
     </div>
   </div>
@@ -272,15 +291,16 @@ footer .gag{color:var(--cream);margin-top:1.4em}
     <p>Every number on this board comes from a test on time the model never saw. I fitted it on records through 2023. I chose its settings on records from January 2024 to June 2025. The test runs from July 2025 through the 2026 surge.</p>
     <div class="board" role="region" aria-label="Test results" tabindex="0">
       <table>
-        <thead><tr><th scope="col">&nbsp;</th><th scope="col">V2 STACKED</th><th scope="col">V1 MODEL</th><th scope="col">PAST REPAIRS</th><th scope="col">SAME MONTHS</th></tr></thead>
+        <thead><tr><th scope="col">&nbsp;</th><th scope="col">V3 STACKED</th><th scope="col">V2 STACKED</th><th scope="col">V1 MODEL</th><th scope="col">PAST REPAIRS</th><th scope="col">SAME MONTHS</th></tr></thead>
         <tbody>
-          <tr><th scope="row">RANKING, AUC, JULY 2025 ON</th><td class="win">0.874</td><td>0.847</td><td>0.772</td><td>0.656</td></tr>
-          <tr><th scope="row">F1 SCORE, JULY 2025 ON</th><td class="win">0.422</td><td>0.395</td><td>0.348</td><td>0.323</td></tr>
-          <tr><th scope="row">TOP 1% THAT RECORDED ONE</th><td class="win">61%</td><td>58%</td><td>54%</td><td>48%</td></tr>
-          <tr><th scope="row">2026 SURGE, AUC</th><td class="win">0.870</td><td>0.841</td><td>0.77</td><td>0.658</td></tr>
-          <tr><th scope="row">2026 SURGE COUNT ERROR</th><td class="win">12% SHORT (XGB 8%)</td><td>22% SHORT</td><td>NO COUNT</td><td>32% SHORT</td></tr>
-          <tr><th scope="row">STREET FLOODING MODEL, AUC</th><td class="win">0.824</td><td>-</td><td>0.741</td><td>0.620</td></tr>
-          <tr><th scope="row">WATER MAIN BREAKS MODEL, AUC</th><td class="win">0.790</td><td>-</td><td>0.646</td><td>0.540</td></tr>
+          <tr><th scope="row">NYC RANKING, AUC, JULY 2025 ON</th><td class="win">0.876</td><td>0.874</td><td>0.847</td><td>0.772</td><td>0.656</td></tr>
+          <tr><th scope="row">NYC 5-ORIGIN ROLLING WINS (2017-2025)</th><td class="win">5 / 5 (p &lt; 1e-42)</td><td>BASELINE</td><td>-</td><td>-</td><td>-</td></tr>
+          <tr><th scope="row">NYC F1 SCORE, JULY 2025 ON</th><td class="win">0.425</td><td>0.422</td><td>0.395</td><td>0.348</td><td>0.323</td></tr>
+          <tr><th scope="row">NYC TOP 1% THAT RECORDED ONE</th><td class="win">62%</td><td>61%</td><td>58%</td><td>54%</td><td>48%</td></tr>
+          <tr><th scope="row">NYC 2026 SURGE COUNT ERROR</th><td class="win">11% SHORT</td><td>12% SHORT</td><td>22% SHORT</td><td>NO COUNT</td><td>32% SHORT</td></tr>
+          <tr><th scope="row">CHICAGO MULTI-AGENCY, AUC (2025-26)</th><td class="win">0.903 (+3.8% ERR)</td><td>-</td><td>-</td><td>0.840</td><td>0.737</td></tr>
+          <tr><th scope="row">NYC STREET FLOODING MODEL, AUC</th><td class="win">0.824</td><td>0.824</td><td>-</td><td>0.741</td><td>0.620</td></tr>
+          <tr><th scope="row">NYC WATER MAIN BREAKS MODEL, AUC</th><td class="win">0.790</td><td>0.790</td><td>-</td><td>0.646</td><td>0.540</td></tr>
         </tbody>
       </table>
     </div>
@@ -318,7 +338,7 @@ footer .gag{color:var(--cream);margin-top:1.4em}
     <div>
       <p class="kicker">Ingredients</p>
       <h2>What it reads</h2>
-      <p>Everything here is public. No road sensors, no satellite photos, no crystal ball, just a lot of reading. The model has never seen a pothole. It learned from the paperwork, the weather and the map. Another city's paperwork could train its own copy. None has, yet.</p>
+      <p>Everything here is public. No road sensors, no satellite photos, no crystal ball, just a lot of reading. The model has never seen a pothole. It learned from the paperwork, the weather and the map. Another city's paperwork can train its own copy: Chicago is now live on the exact same architecture, scoring 0.903 test AUC.</p>
       <ul class="src">
         <li>Closed pothole work orders since 2010 (NYC DOT, NYC Open Data)</li>
         <li>Pothole complaints since 2020 (NYC 311)</li>
@@ -327,12 +347,14 @@ footer .gag{color:var(--cream);margin-top:1.4em}
         <li>Elevation (Terrain Tiles on AWS)</li>
         <li>v1 Enriched: 311 complaints back to 2010, DEP water main breaks, street flooding and clogged catch basins, DOT street opening and paving permits</li>
         <li>v2 Stacked adds: DOT pavement inspection ratings (6yyb-pb25), DOT in-house resurfacing dates (ffaf-8mrv), DSNY snow plow/salt priority (sh4i-rsb8), DEP catch basins (2w2g-fk3i), NYC CSCL width/lanes/speed/elevation (inkn-q76z), DOT truck routes, bus lanes, automated traffic volume, and 311 precursor distress (cave-ins, cracked/failed roads, steel road plates)</li>
+        <li>v3 NYC adds: MTA bus stops and ridership (2ucp-7wg5, fvdm-uavx), 2020 NTA boundaries and population (9nt8-h7nd, swpk-hqdp), 683k street trees and root damage (uvpi-gqnh), 629k DOB construction permits (rbx6-tga4, ipu4-2q9a), DOT vehicle axle classes (96ay-ea4r), 42M non-pothole 311 reporting-propensity calls, and localized causal <strong>Google TimesFM 2.5</strong> (<code>google/timesfm-2.5-200m-pytorch</code>) supernode forecasts</li>
+        <li>v3 Chicago adds: 2011-2026 CDOT Potholes Patched (7as2-ds3y, wqdh-9gek), Chicago 311 (v6vf-nfxy), CDOT public-way street openings and restorations (pubx-yq2d), DOB permits (ydr8-5enu), CTA bus stops and ridership (mq3i-nnqe), traffic volume and snow routes, 77 Community Areas, ERA5 weather, and localized <strong>Google TimesFM 2.5</strong> forecasts</li>
       </ul>
     </div>
     <div class="facts" aria-label="Model facts">
       <h3>Model Facts</h3>
       <p><strong>Serving size:</strong> 1 street, 90 days</p>
-      <p><strong>Parameters:</strong> 199,077 x 5 Multi-Task ST-GATv2 + XGBoost v2 (132/160 features)</p>
+      <p><strong>Architecture (v3):</strong> 5-seed StratumNetV3 (edge-attributed GATv2 + survival + ZINB + PU reporting-bias towers) + full-data XGBoost + LightGBM + CatBoost + localized Google TimesFM 2.5 (192/219 NYC features; 186/214 Chicago features)</p>
       <p><strong>May contain:</strong> uncertainty</p>
     </div>
   </div>
@@ -400,7 +422,9 @@ footer .gag{color:var(--cream);margin-top:1.4em}
       var d = btn.getAttribute("data-desc");
       if (s && frame.getAttribute("src") !== s) { frame.setAttribute("src", s); }
       if (open3d && s) { open3d.setAttribute("href", s); }
+      var rl = btn.getAttribute("data-report-label");
       if (open2d && r) { open2d.setAttribute("href", r); }
+      if (open2d && rl) { open2d.textContent = rl; }
       if (desc && d) { desc.textContent = d; }
     });
   });

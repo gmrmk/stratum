@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How Stratum works: a technical deep dive</title>
 <meta name="description" content="The prediction target, data joins, model, temporal holdout, baselines, calibration problem and pre-set test behind Stratum's 90-day pothole ranking for New York City, and where a ranking fits in pavement management.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Atkinson+Hyperlegible+Next:ital,wght@0,400..800;1,400..800&display=swap">
 <style>
 :root{--asphalt:#0d0f13;--asphalt-2:#161a21;--line:#2b313c;--cream:#f4ecd8;--ink:#14161a;--muted:#aab2bf;--awning:#17643f;--awning-2:#1f7a4d;--sticker:#ffd23f;--link:#8fd3ff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--asphalt);color:var(--cream);font:17px/1.65 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font-family:inherit}
+body{margin:0;background:var(--asphalt);color:var(--cream);font:17px/1.65 "Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 a{color:var(--link)}
 a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--sticker);outline-offset:3px;border-radius:4px}
 .skip{position:absolute;left:-999px;top:0;background:var(--sticker);color:var(--ink);padding:.6rem 1rem;z-index:10}
@@ -72,6 +76,7 @@ footer{max-width:820px;margin:0 auto;padding:30px 20px 60px;color:var(--muted);f
     <li><strong>What it reads.</strong> Public records only: the city's closed pothole work orders, 311 complaints, the OpenStreetMap street network, daily weather since 2008 and terrain.</li>
     <li><strong>How it was tested.</strong> On months that came after everything the model was fitted on, including the severe 2026 winter. It ranked streets better than two simple methods a street department could use today.</li>
     <li><strong>What it gets wrong.</strong> Citywide totals. It predicted too few potholes in the 2026 surge, and a recalibrated version predicted too many. Use the order of the streets, not the count.</li>
+    <li><strong>Stratum v3 update.</strong> Adds a 3-level edge-attributed graph (6-D edges, 262 NTAs, 300 corridors), localized <strong>Google TimesFM 2.5</strong> supernode forecasts, 4-family stacking, reporting-bias decomposition (<code>P_obs = P_phys * p_rep</code>), exact TreeSHAP drivers, Pearlian causal resurfacing audits, and a full 2011-2026 <strong>Chicago</strong> deployment (0.903 test AUC). See <a href="#v3">Section 14</a> and <a href="#chicago">Section 15</a>.</li>
     <li><strong>What it is for.</strong> Sending inspectors and crews to the likeliest streets first. It does not say a pothole exists today, and it does not replace an inspection.</li>
   </ul>
 </div>
@@ -92,7 +97,11 @@ footer{max-width:820px;margin:0 auto;padding:30px 20px 60px;color:var(--muted);f
   <li><a href="#preset">The pre-set test</a></li>
   <li><a href="#use">Where a ranking fits</a></li>
   <li><a href="#limits">Limits</a></li>
+  <li><a href="#v3">Stratum v3: 5-origin rolling benchmark &amp; causal audit</a></li>
+  <li><a href="#chicago">Second-city proof: Chicago</a></li>
   <li><a href="#sources">Sources</a></li>
+  <li>Localized foundation time-series forecasting: Google TimesFM 2.5 (<code>google/timesfm-2.5-200m-pytorch</code>). <a href="https://huggingface.co/google/timesfm-2.5-200m-pytorch">huggingface.co/google/timesfm-2.5-200m-pytorch</a></li>
+  <li>Chicago Open Data: CDOT Potholes Patched (<code>7as2-ds3y</code>, <code>wqdh-9gek</code>), Chicago 311 (<code>v6vf-nfxy</code>), CDOT Public-Way Permits (<code>pubx-yq2d</code>), DOB Permits (<code>ydr8-5enu</code>), CTA Bus Stops/Ridership (<code>mq3i-nnqe</code>). <a href="https://data.cityofchicago.org/">data.cityofchicago.org</a></li>
 </ol></nav>
 
 <h2 id="why">1. Why potholes form</h2>
@@ -231,7 +240,42 @@ footer{max-width:820px;margin:0 auto;padding:30px 20px 60px;color:var(--muted);f
   <li><strong>One city, one author.</strong> Every number here comes from New York and from one project. The 2027 test is the first check that was fixed before its data existed.</li>
 </ul>
 
-<h2 id="sources">14. Sources</h2>
+
+<h2 id="v3">14. Stratum v3: 5-origin rolling benchmark, reporting-bias decomposition and causal audit</h2>
+<p>The sections above preserve the complete v1 baseline record and pre-set April 2027 test untouched. <strong>Stratum v3</strong> extends the system without mutating any sealed v1 cache or test record (all 11 sealed NYC caches remain SHA-256 byte-identical). Five structural upgrades address the limits documented in Section 13:</p>
+<ul>
+  <li><strong>3-level attributed road graph.</strong> Replaces unweighted 2D junctions with 6-D edge attributes (same-street continuation, turn-angle cosine, road class match, 3D grade separation, heavy load corridor, and slope) plus 262 NYC 2020 NTA supernodes and 300 arterial corridor supernodes. On 2025-2026 holdout windows, elevated highways/bridges score <strong>0.928 AUC</strong> and ground-level streets score <strong>0.870 AUC</strong>.</li>
+  <li><strong>Localized Google TimesFM 2.5 supernode forecasts.</strong> Runs <code>google/timesfm-2.5-200m-pytorch</code> (strictly causal, <code>normalize_inputs=False</code>, monotonic quantiles) across 180,769 weekly NTA/corridor/borough series, injecting 12 localized foundation-model surge signals into every segment and lowering 2025-2026 test window MAE from 714.8 to 641.2 segments/window.</li>
+  <li><strong>4-family full-data ensemble with Split Conformal 80% calibration.</strong> Stacks a 5-seed edge-attributed <code>StratumNetV3</code> (5-bin discrete-time survival 30d/60d/90d/180d/365d + ZINB count head + multi-hazard aux heads) with full-data GPU XGBoost, LightGBM, and GPU CatBoost (<code>NEGATIVE_SHARE = 1.0</code>).</li>
+  <li><strong>Two-tower reporting-bias decomposition (<code>P_obs = P_phys * p_rep</code>).</strong> Isolates reporting propensity (42M non-pothole 311 calls per 1k residents, NTA population, historical Citizen/Yard share) into a separate tower with exact zero gradient leakage into physical risk (<code>max |dP_phys / dx_rep| == 0.0</code>). On December 7, 2026, NYC expects <strong>4,950</strong> reported work orders vs <strong>6,911</strong> debiased physical failures (a <strong>+1,961</strong> unreported gap led by South Ozone Park, Midtown-Times Square, Auburndale, East Williamsburg, and Sunnyside).</li>
+  <li><strong>Pearlian causal audit, TreeSHAP drivers and Pareto dispatch.</strong> Exact TreeSHAP explains 71.5% of per-segment log-odds deviation across 65,615 NYC streets. Across 50,910 cold-patched un-resurfaced NYC block-years, <strong>29.3%</strong> fail again within 90 days and <strong>52.4%</strong> within 1 year; stratified <code>(NTA x Road Class)</code> Difference-in-Differences across 16,730 resurfaced blocks shows full curb-to-curb milling reduces annual failures by <strong>54.6%</strong> (<code>t = -44.05</code>). A Lagrangian equity floor reserving 35% of crew stops for low-311 NTAs catches <strong>+17.6%</strong> more physical potholes in under-reporting neighborhoods while catching <strong>+5.8</strong> more physical potholes citywide than status-quo 311 dispatch.</li>
+</ul>
+
+<div class="tw" role="region" aria-label="Stratum v3 5-origin rolling NYC benchmark" tabindex="0"><table>
+<thead><tr><th>Origin</th><th>Test span</th><th class="n">v2 AUC</th><th class="n">v3 AUC</th><th class="n">Delta (DeLong p)</th><th class="n">v3 F1</th><th class="n">P@1%</th><th class="n">Seg Conformal 80%</th></tr></thead>
+<tbody>
+<tr><td>2017</td><td>2017-07 to 2018-10</td><td class="n">0.85694</td><td class="n"><strong>0.85978</strong></td><td class="n">+0.00284 (9.9e-58)</td><td class="n">0.4440</td><td class="n">0.6860</td><td class="n">80.07%</td></tr>
+<tr><td>2019</td><td>2019-07 to 2020-10</td><td class="n">0.84703</td><td class="n"><strong>0.85154</strong></td><td class="n">+0.00451 (5.9e-80)</td><td class="n">0.3673</td><td class="n">0.5624</td><td class="n">80.30%</td></tr>
+<tr><td>2021</td><td>2021-07 to 2022-10</td><td class="n">0.85913</td><td class="n"><strong>0.86374</strong></td><td class="n">+0.00461 (2.5e-80)</td><td class="n">0.4022</td><td class="n">0.6388</td><td class="n">79.16%</td></tr>
+<tr><td>2023</td><td>2023-07 to 2024-10</td><td class="n">0.86051</td><td class="n"><strong>0.87001</strong></td><td class="n">+0.00950 (2.1e-301)</td><td class="n">0.3595</td><td class="n">0.5280</td><td class="n">80.45%</td></tr>
+<tr><td>2025</td><td>2025-07 to 2026-07</td><td class="n">0.87332</td><td class="n"><strong>0.87626</strong></td><td class="n">+0.00294 (4.0e-43)</td><td class="n">0.4251</td><td class="n">0.6197</td><td class="n">79.88%</td></tr>
+</tbody></table></div>
+
+<h2 id="chicago">15. Second-city generalization proof: Chicago</h2>
+<p>To test whether Stratum transfers outside New York without code forks, the exact same v3 pipeline was run on <strong>Chicago</strong> (60,875 OSM street segments, 249,760 6-D attributed edges, 77 named Community Areas with 2020 Census population, and 300 arterial corridors) in both a zero-config single-feed proof and a full 16-year (2011-2026) multi-agency stack integrating CDOT Potholes Patched (<code>7as2-ds3y</code>, <code>wqdh-9gek</code>), Chicago 311 (<code>v6vf-nfxy</code>), CDOT street openings and restorations (<code>pubx-yq2d</code>), DOB permits (<code>ydr8-5enu</code>), CTA bus stops and ridership, traffic volume, winter snow routes, ERA5 weather, and localized <strong>Google TimesFM 2.5</strong> forecasts (68,775 weekly series).</p>
+<div class="tw" role="region" aria-label="Chicago v3 out-of-sample benchmark" tabindex="0"><table>
+<thead><tr><th>Chicago arm</th><th>Test span</th><th class="n">Same months AUC</th><th class="n">2-yr history AUC</th><th class="n">Stratum v3 AUC</th><th class="n">F1</th><th class="n">P@1%</th><th class="n">Surge count error</th></tr></thead>
+<tbody>
+<tr><td>Zero-config single feed</td><td>2017-07 to 2018-09</td><td class="n">0.77550</td><td class="n">0.86103</td><td class="n"><strong>0.89805</strong></td><td class="n">0.6255</td><td class="n">0.8635</td><td class="n">-3.48%</td></tr>
+<tr><td>Full multi-agency (2011-2026)</td><td>2025-07 to 2026-07</td><td class="n">0.73654</td><td class="n">0.83988</td><td class="n"><strong>0.90275</strong></td><td class="n">0.5587</td><td class="n">0.8227</td><td class="n">+3.82%</td></tr>
+</tbody></table></div>
+<ul>
+  <li><strong>Cross-city transfer learning (NYC to Chicago, 12-month low-data regime).</strong> Warm-starting Chicago's <code>StratumNetV3</code> from NYC's pretrained physical backbone (59 transferred tensors) lifts 12-month low-data Chicago test AUC from 0.88636 to <strong>0.89379 (+0.00743 AUC)</strong>.</li>
+  <li><strong>Chicago cold-patch trap and 3D map.</strong> Across 86,729 patched un-restored Chicago block-years, <strong>47.0%</strong> fail again within 90 days and <strong>70.7%</strong> within 1 year. Narrow utility-trench restorations reduce annual failures by 7.4% (<code>t = -6.64</code>), contrasting sharply with full curb-to-curb arterial milling in NYC (-54.6%). Explore the live interactive Chicago 3D map at <a href="../chicago_potholes_v3_2026-12-07_3d.html">chicago_potholes_v3_2026-12-07_3d.html</a>.</li>
+  <li><strong>Single-file unified checkpoints.</strong> Both cities are packaged into standalone multi-hazard checkpoints (all hazards + all 4 ensemble families in one file): <a href="https://huggingface.co/whowhatwherewhyhow/stratum">stratum_nyc_v3_unified.pt</a> and <a href="https://huggingface.co/whowhatwherewhyhow/stratum-chicago">stratum_chicago_v3_unified.pt</a>.</li>
+</ul>
+
+<h2 id="sources">16. Sources</h2>
 <p class="small">City-specific statements are cited to the public page they were read on, on December 9, 2026. Pavement mechanics in section 1 is standard engineering knowledge. Model, data and result figures are from the project's own records.</p>
 <ol class="refs">
   <li>NYC 311, "Pothole": definition of a pothole and "DOT will fill most potholes within 15 days." <a href="https://portal.311.nyc.gov/article/?kanumber=KA-01093">portal.311.nyc.gov/article/?kanumber=KA-01093</a></li>
