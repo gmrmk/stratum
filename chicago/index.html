@@ -318,6 +318,7 @@ footer p{margin:0 0 .6em}
       <p><strong>Unified checkpoint:</strong> <code>stratum_chicago_v3_unified.pt</code> (21.1 MB)</p>
       <p><strong>Joint hazards:</strong> Potholes, street flooding, water main breaks, CDOT crew orders</p>
       <p><strong>Architecture:</strong> 5-seed StratumNetV3 + XGBoost + LightGBM + CatBoost + Google TimesFM 2.5 (186/214 features)</p>
+      <p><strong>Why 4 families, not 1:</strong> Trees deliver tabular ranking + exact TreeSHAP; <code>StratumNetV3</code> handles 6-D graph edges, reporting-bias isolation, monotonic survival, and NYC-to-Chicago weight transfer; <code>TimesFM 2.5</code> anchors winter surge totals. <a href="../how-it-works/#why-stack">Read the ablation</a>.</p>
       <p><strong>May contain:</strong> lake-effect freeze-thaw and winter dibs</p>
     </div>
   </div>

@@ -14,7 +14,16 @@ Stratum v3 is a strictly causal, multi-city, multi-hazard municipal street infra
 - `chicago_potholes_v3_2026-12-07_3d.html`: **Stratum v3 Chicago** 3D map across 60,875 segments and 77 Community Areas (**0.9028** 2025-2026 test AUC, +0.0629 over 2-year history, +3.82% surge level error; equity toggles, survival curves, conformal bounds, and TreeSHAP drivers).
 - `nyc_flooding_2026-12-07_3d.html` / `nyc_flooding_2026-12-07.html`: **NYC Street Flooding & Catch Basin** 90-day forecast (5-seed ST-GAT, 0.8243 AUC, 0.925 P@50).
 - `nyc_water_mains_2026-12-07_3d.html` / `nyc_water_mains_2026-12-07.html`: **NYC Water Main Breaks** 90-day forecast (5-seed ST-GAT, 0.7900 AUC).
-- `how-it-works/`: technical deep dive covering target, data joins, v1/v2/v3 evolution, 5-origin rolling DeLong benchmarks, Pearlian causal resurfacing audit, Chicago generalization, and limits.
+- `how-it-works/`: technical deep dive covering target, data joins, v1/v2/v3 evolution, 5-origin rolling DeLong benchmarks, why v3 uses four model families instead of one, Pearlian causal resurfacing audit, Chicago generalization, and limits.
+
+## Why a Multi-Model Stack (and Not One Model)
+
+Stratum v3 separates four distinct statistical jobs across specialized layers (detailed with the 5-origin family table at `how-it-works/#why-stack`):
+
+1. **XGBoost + LightGBM + CatBoost:** Sharp nonlinear tabular thresholds, top per-street ranking, variance reduction across winter regimes, and exact per-block `TreeSHAP` audit drivers.
+2. **`StratumNetV3` (5-seed edge-attributed ST-GATv2):** 6-D street-edge message passing, strictly input-masked two-tower reporting-bias isolation (`max |dP_phys / dx_rep| == 0.0`), guaranteed monotonic `[30/60/90/180/365]`-day survival curves + ZINB counts, multi-task hazard sharing, and NYC-to-Chicago cold-start weight transfer (`+0.0074` AUC).
+3. **Google TimesFM 2.5 (`google/timesfm-2.5-200m-pytorch`):** Pure temporal wave amplitude across neighborhoods and corridors ("how many") plus an 80% macro surge guardrail.
+4. **Validation-only Level-2 Meta-Stacker + Split Conformal:** Out-of-sample logit blending and finite-sample 80% uncertainty bounds — beating every individual family across the 5-origin NYC rolling mean (`0.8643` AUC, `84.5%` P@50, `617.4` MAE, `12.9%` peak error).
 
 ## Attribution & License
 

@@ -356,6 +356,7 @@ footer .gag{color:var(--cream);margin-top:1.4em}
       <h3>Model Facts</h3>
       <p><strong>Serving size:</strong> 1 street, 90 days</p>
       <p><strong>Architecture (v3):</strong> 5-seed StratumNetV3 (edge-attributed GATv2 + survival + ZINB + PU reporting-bias towers) + full-data XGBoost + LightGBM + CatBoost + localized Google TimesFM 2.5 (192/219 NYC features; 186/214 Chicago features)</p>
+      <p><strong>Why 4 families, not 1:</strong> Trees win tabular ranking + exact TreeSHAP; <code>StratumNetV3</code> enforces zero-leakage reporting-bias separation, road-graph edges, and monotonic survival; <code>TimesFM 2.5</code> tracks winter surge amplitude. Full 5-origin family table in <a href="how-it-works/#why-stack">How it works</a>.</p>
       <p><strong>May contain:</strong> uncertainty</p>
     </div>
   </div>
